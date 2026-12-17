@@ -1,0 +1,90 @@
+\section{Experiment Design and Metrics}\label{sec:experiment}
+
+\subsection{Two experiments}
+A fixed PD runner means fixed logic and gains; it does not mean a fixed path.
+The runner reacts to each chaser, so equal initial states in live matches do
+not produce equal target trajectories. Two experiments separate the effects.
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
+  \item[Tracking experiment] Record one runner trajectory and replay it as a
+    prescribed target for all three chasers. This measures tracking of an
+    identical path.
+  \item[Interaction experiment] Live matches against the PD runner. This
+    measures the outcome of the game under a common opponent policy.
+\end{description}
+Label every figure and table with the experiment it represents.
+
+\subsection{Development and evaluation sets}
+Tune on a small development set that includes centered, turning, and
+near-wall starts. Record each gain or weight change and the reason for it.
+When behavior is acceptable, freeze all settings and evaluate on a separate set
+of initial states drawn with a different seed. Save the sampled initial states
+themselves, not only the seed, so the suite survives changes to the random
+number generator or the sampling code.
+
+\subsection{Metrics}
+Let $S$ be the number of evaluation scenarios, $\mathcal T\subseteq\{1..S\}$ the
+scenarios ending in a tag, $K_s$ the number of commands in scenario $s$, and
+$\delta_k=\lVert\vb p_{\mathrm C,k}-\vb p_{\mathrm R,k}\rVert$.
+
+\begin{table}[htbp]\centering\small
+\caption{Metric definitions.}\label{tab:metrics}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.33\linewidth}X@{}}
+\toprule
+Metric & Definition & Notes\\
+\midrule
+Tag rate & $|\mathcal T|/S$ & Denominator is all scenarios\\
+Time to tag & $t_{\text{tag},s}$ for $s\in\mathcal T$ & Conditional on a tag; always report $|\mathcal T|$ alongside\\
+Minimum separation & $\min_k\delta_k$ & Characterizes timeouts\\
+Control effort & $\frac{1}{K_s}\sum_{k}\lVert\vb a^{\text{eff}}_k\rVert^2$ & Per-tick mean, so runs of different length compare; uses effective, not requested, acceleration\\
+Cap-active fraction & Fraction of ticks with any cap flag set & Separate acceleration and velocity\\
+Wall episodes & Count of contact episodes (\cref{sec:worldupdate}) & Per agent\\
+Fallback count & Ticks using the MPC fallback & Should be zero in the base configuration\\
+Solve time & Mean, 95th percentile, maximum & MPC only; animation disabled\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A controller that tags less often can show a shorter median time to tag simply
+because it only succeeds in easy scenarios. Never report conditional times
+without the count.
+
+\subsection{Paired comparison}
+Every chaser faces the same initial states, so compare controllers
+scenario by scenario. For continuous metrics, show the per-scenario
+differences (for example as a strip plot) along with their median. For tag
+outcome, tabulate the discordant pairs: scenarios where one chaser tagged and
+the other did not. McNemar's test uses exactly these counts if a significance
+statement is wanted. With small $S$, report counts and individual results
+before any summary statistic, and do not generalize beyond the scenario
+distribution actually sampled.
+
+\subsection{Results table}
+Draft the table before running the evaluation (\cref{tab:resultsdraft}). Leave
+cells that are undefined, such as time to tag with no tags, explicitly empty
+and footnoted.
+
+\begin{table}[htbp]\centering\small
+\caption{Results table layout (to be filled from the evaluation run).}\label{tab:resultsdraft}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Chaser & Settings & Tags / $S$ & Median $t_{\text{tag}}$ ($n$) & Effort & Wall episodes & Fallbacks\\
+\midrule
+PID & $K_P,K_D,K_I$ & & & & & --\\
+LQR & $Q,R$ & & & & & --\\
+MPC & $Q,R,P_f,N$ & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Suppose MPC tags more often than LQR but spends more time on walls.
+    List three mechanisms that could explain this, one each from the
+    controller, the runner policy, and the world rules, and the logged signal
+    that would distinguish them.
+  \item Why use effective rather than requested acceleration for effort? Give
+    a case where the two differ substantially.
+  \item With $S=30$, PID tags 18 times and LQR 22 times. Before computing
+    anything, what additional information do you need to judge whether this
+    difference means anything?
+\end{enumerate}

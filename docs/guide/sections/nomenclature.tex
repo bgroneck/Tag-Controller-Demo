@@ -1,0 +1,50 @@
+\section*{Nomenclature}
+\addcontentsline{toc}{section}{Nomenclature}
+
+Vectors are bold lower case, matrices upper case. Subscript $k$ denotes the
+sample index; $t_k = kh$. Subscripts C and R denote the chaser and runner. All
+quantities are in normalized game units: length unit (LU) and time unit (TU).
+
+\begin{longtable}{@{}p{0.17\linewidth}p{0.58\linewidth}p{0.17\linewidth}@{}}
+\toprule
+Symbol & Meaning & Dimension\\
+\midrule
+\endhead
+$\vb p,\ \vb v$ & Position and velocity of one agent & $3\times1$\\
+$\vb x = [\vb p;\vb v]$ & Agent state (positions first, then velocities) & $6\times1$\\
+$\vb u$ & Commanded (requested) acceleration & $3\times1$\\
+$\vb a^{\text{eff}}$ & Effective acceleration after the world caps, $(\vb v_{k+1}-\vb v_k)/h$ before any wall reset & $3\times1$\\
+$h$ & Sample period (tick duration) & TU\\
+$A,\ B$ & Discrete plant matrices for one agent & $6\times6$, $6\times3$\\
+$A_1,\ B_1$ & Single-axis plant matrices & $2\times2$, $2\times1$\\
+$L$ & Arena half-width; the arena is $[-L,L]^3$ & LU\\
+$v_{\max},\ a_{\max}$ & Per-component velocity and acceleration caps & LU/TU, LU/TU$^2$\\
+$r_{\text{tag}}$ & Tag radius & LU\\
+$T_{\max}$ & Timeout & TU\\
+$d_w,\ m$ & Runner waypoint distance and interior margin & LU\\
+$\vb p_r,\ \vb x_r$ & Position reference and full-state reference $[\vb p_r;\vb 0]$ & $3\times1$, $6\times1$\\
+$\vb e_p,\ \vb e_v$ & PID errors, \emph{reference minus measured} & $3\times1$\\
+$\vb e = \vb x - \vb x_r$ & LQR/MPC error, \emph{measured minus reference} & $6\times1$\\
+$K_P,K_D,K_I$ & PID gains (scalar, identical per axis unless stated) & --\\
+$\omega_n,\ \zeta$ & Natural frequency and damping ratio used for tuning & 1/TU, --\\
+$\vb z$ & PID integral accumulator & $3\times1$\\
+$Q,\ R$ & LQR/MPC state and input weights & $6\times6$, $3\times3$\\
+$P$ & Solution of the discrete algebraic Riccati equation (DARE) & $6\times6$\\
+$K$ & LQR feedback gain, $\vb u = -K\vb e$ & $3\times6$\\
+$N$ & MPC prediction horizon (steps) & --\\
+$P_f$ & MPC terminal weight & $6\times6$\\
+$F,\ G$ & Condensed prediction matrices, $X = F\vb x_0 + GU$ & $6N\times6$, $6N\times3N$\\
+$H,\ \vb f$ & QP Hessian and linear term, $\min \tfrac12 U\T HU + \vb f\T U$ & $3N\times3N$, $3N\times1$\\
+$S_v$ & Selector extracting all predicted velocities from $X$ & $3N\times6N$\\
+$\otimes$ & Kronecker product & --\\
+$\clip(\cdot,\ell,u)$ & Element-wise limit to $[\ell,u]$ & --\\
+\bottomrule
+\end{longtable}
+
+\paragraph{Sign conventions.} Two error conventions appear and both are
+standard. PID uses \emph{reference minus measured} so that positive gains
+produce a positive command toward the reference. LQR and MPC use \emph{measured
+minus reference} so that the feedback law carries an explicit minus sign,
+$\vb u=-K\vb e$. Keep the convention attached to the controller that owns it;
+mixing them is the most common source of a controller that drives away from its
+target.

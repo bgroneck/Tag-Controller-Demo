@@ -1,0 +1,26 @@
+# MATLAB
+*.asv
+*.m~
+*.autosave
+*.mex*
+*.slxc
+slprj/
+codegen/
+*.mat.bak
+
+# Generated results (regenerate from a clean run; see results/README.md)
+results/*
+!results/README.md
+
+# LaTeX build artifacts (keep the committed PDF)
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# OS
+.DS_Store
+Thumbs.db

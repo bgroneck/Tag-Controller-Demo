@@ -1,0 +1,148 @@
+% Bounded 3D Tag: Controller Design Project Guide (Revision 3)
+% Build with:  latexmk -pdf main.tex   (or pdflatex main.tex twice)
+\documentclass[11pt,letterpaper]{article}
+
+% ---------- Page and fonts ----------
+\usepackage[margin=1in,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{setspace}
+\setstretch{1.08}
+
+% ---------- Mathematics ----------
+\usepackage{amsmath,amssymb,bm}
+\usepackage{siunitx}
+\numberwithin{equation}{section}
+
+% ---------- Tables, lists, figures ----------
+\usepackage{booktabs,tabularx,array,longtable,multirow}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+
+% ---------- Code listings (interfaces only) ----------
+\usepackage{xcolor}
+\definecolor{rule}{HTML}{8A9499}
+\definecolor{accent}{HTML}{1F3B4D}
+\usepackage{listings}
+\lstset{language=Matlab,basicstyle=\ttfamily\small,columns=fullflexible,
+  keepspaces=true,frame=lines,rulecolor=\color{rule},framesep=4pt,
+  xleftmargin=6pt,xrightmargin=6pt,aboveskip=8pt,belowskip=8pt,
+  commentstyle=\color{black!60},keywordstyle=\color{accent}\bfseries,
+  showstringspaces=false}
+
+% ---------- Headings, headers ----------
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{18pt}{8pt}
+\newcommand{\sectionbreak}{\clearpage}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\small Bounded 3D Tag: Controller Design Project Guide}
+\fancyhead[R]{\small Rev.~3}
+\fancyfoot[C]{\small\thepage}
+
+% ---------- Cross-references ----------
+\usepackage[hidelinks]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+
+% ---------- Notation macros ----------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\vb}[1]{\bm{#1}}
+\newcommand{\T}{^{\mathsf{T}}}
+\newcommand{\sat}{\operatorname{sat}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\Ivec}{I_3}
+
+% Short labelled paragraph used for notes and cautions.
+\newcommand{\note}[1]{\par\smallskip\noindent\textit{Note.}\ #1\par\smallskip}
+\newcommand{\caution}[1]{\par\smallskip\noindent\textit{Caution.}\ #1\par\smallskip}
+
+% Verification-table environment: ID | Condition | Expected result
+\newenvironment{testtable}[2]
+ {\begin{table}[htbp]\centering\small\caption{#1}\label{#2}
+  \begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.43\linewidth}@{}}
+  \toprule ID & Condition & Expected result\\ \midrule}
+ {\bottomrule\end{tabular}\end{table}}
+
+\setcounter{tocdepth}{1}
+\begin{document}
+
+% ======================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\vspace*{1.2in}
+{\noindent\Huge\bfseries\color{accent} Bounded 3D Tag\par}
+\vspace{6pt}
+{\noindent\Large Controller Design Project Guide: PID, LQR, and MPC in MATLAB\par}
+\vspace{14pt}
+\noindent\rule{\linewidth}{0.6pt}
+\vspace{10pt}
+
+\noindent\begin{tabularx}{\linewidth}{@{}lX@{}}
+Document type & Self-directed project guide (theory, procedures, verification targets, exercises)\\
+Revision & 3\\
+Date & December 2026\\
+Prepared for & Brad Groneck\\
+Software & MATLAB R2024b; Control System Toolbox; Optimization Toolbox\\
+\end{tabularx}
+
+\vfill
+\noindent\textbf{Scope.} This guide defines a two-agent pursuit game in a bounded
+three-dimensional arena and leads the reader through designing, implementing,
+verifying, and comparing three chaser controllers: PID, discrete-time LQR, and
+linear MPC. It provides the model, derivations, design procedures, interface
+contracts, and numerical check values. It deliberately does not provide the
+implementation; all MATLAB code is to be written by the reader.
+
+\vspace{12pt}
+\noindent\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Rev. & Date & Description\\
+\midrule
+2 & Dec 2026 & Two-week research workbook (17 pp.), generated with ReportLab.\\
+3 & Dec 2026 & Rewritten as a technical guide in \LaTeX. Added nomenclature,
+  explicit role-policy definitions, discrete stability analysis for PD and PID,
+  numerical check values for every component, verification plan by test level,
+  metric definitions, interface specifications, and end-of-section exercises.\\
+\bottomrule
+\end{tabularx}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\input{sections/nomenclature}
+
+\clearpage
+\pagenumbering{arabic}
+\input{sections/01_introduction}
+\input{sections/02_problem}
+\input{sections/03_world}
+\input{sections/04_architecture}
+\input{sections/05_pd}
+\input{sections/06_pid}
+\input{sections/07_lqr}
+\input{sections/08_mpc}
+\input{sections/09_verification}
+\input{sections/10_experiment}
+\input{sections/11_data}
+\input{sections/12_extensions}
+
+\appendix
+\clearpage
+\renewcommand{\sectionbreak}{\vspace{12pt}}
+\input{sections/appendices}
+\input{sections/references}
+
+\end{document}

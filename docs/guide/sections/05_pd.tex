@@ -1,0 +1,111 @@
+\section{PD Control}\label{sec:pd}
+
+PD control is the baseline for this study. It is the runner's controller in
+the primary experiment and the foundation of the PID chaser. Its purpose here
+is to establish, in the simplest possible law, the central fact of controlling
+a double integrator: a position controller must also act on velocity, or it
+will overshoot.
+
+\subsection{Theory}
+With the PID error convention (reference minus measured),
+\begin{equation}
+  \vb e_p = \vb p_r - \vb p,\qquad \vb e_v = \vb v_r - \vb v,\qquad
+  \vb u = K_P\vb e_p + K_D\vb e_v. \label{eq:pd}
+\end{equation}
+With a held reference, $\vb v_r=\vb 0$, so the derivative term is simply
+$-K_D\vb v$: damping applied to measured velocity. Using measured velocity
+avoids differentiating the reference, which jumps whenever the runner's
+waypoint moves.
+
+\paragraph{Continuous-time tuning.} For one axis and a fixed reference,
+$\dot e_p = -v$ and $\ddot e_p = -u$. Substituting \eqref{eq:pd},
+\begin{equation}
+  \ddot e_p + K_D\dot e_p + K_P e_p = 0,
+\end{equation}
+which matches the standard second-order form
+$\ddot e + 2\zeta\omega_n\dot e + \omega_n^2 e = 0$ when
+\begin{equation}
+  K_P=\omega_n^2,\qquad K_D=2\zeta\omega_n. \label{eq:pdtune}
+\end{equation}
+$\omega_n$ sets the speed of response and $\zeta$ the damping. These values
+are a starting point; the system actually simulated is discrete.
+
+\paragraph{Discrete-time closed loop.} In LQR coordinates $e=p-p_r$, one axis of
+the sampled loop is $\vb e_{k+1} = (A_1 - B_1[K_P\;\,K_D])\vb e_k$ with
+\begin{equation}
+  A_{\text{cl}} = \begin{bmatrix} 1-h^2K_P & h-h^2K_D\\ -hK_P & 1-hK_D \end{bmatrix},
+  \qquad
+  \chi(z) = z^2 - (2-h^2K_P-hK_D)\,z + (1-hK_D).
+  \label{eq:pdchar}
+\end{equation}
+The determinant reduces to $1-hK_D$ because the $h^3$ terms cancel. Applying
+the Jury conditions for a second-order polynomial gives the exact stability
+region of the \emph{unsaturated} loop:
+\begin{equation}
+  K_P>0,\qquad 0<hK_D<2,\qquad h^2K_P+2hK_D<4. \label{eq:pdstable}
+\end{equation}
+For $h=0.1$ these limits are far from any reasonable gain, which tells you
+that instability in this project will come from saturation and logic errors,
+not from sampling. Each discrete pole should lie close to $e^{s_ih}$, where
+$s_i$ are the continuous poles; the gap between them is a direct measure of
+discretization error.
+
+\paragraph{The linear region.} The law in \eqref{eq:pd} only behaves as analyzed
+while $|u|\le a_{\max}$. At rest, that holds for position errors smaller than
+$a_{\max}/K_P$. With $K_P=2.25$ this is $0.36$~LU, so most of the game is played
+with the acceleration cap active. A ``small step'' in the tuning procedure
+means smaller than this bound.
+
+\subsection{Design procedure}
+\begin{enumerate}[label=\arabic*.]
+  \item Implement \eqref{eq:pd} as a controller step with the common interface.
+    It has no memory.
+  \item Choose $\omega_n$ and $\zeta$, compute the gains from \eqref{eq:pdtune},
+    and verify \eqref{eq:pdstable}. Compute the closed-loop eigenvalues with
+    \texttt{eig} and compare them with $e^{s_ih}$.
+  \item One axis, limits effectively disabled: command a step smaller than
+    $a_{\max}/K_P$. Plot position, velocity, and command on aligned axes.
+    Before running, predict the time at which the command changes sign (the
+    start of braking); compare.
+  \item Enable the limits. Increase the step until the acceleration cap and
+    then the velocity cap become active. Note where overshoot first appears.
+  \item Repeat in three axes with identical gains and a diagonal step. Confirm
+    the three axes respond identically while unsaturated.
+  \item Choose runner gains, record them with the reasoning in the notebook,
+    and freeze them. The runner does not change for the rest of the primary
+    study.
+\end{enumerate}
+
+\begin{testtable}{PD tests. $K_P=2.25$, $K_D=2.70$ ($\omega_n=1.5$, $\zeta=0.9$), $h=0.1$.}{tab:pdtests}
+PD-01 & $\vb e_p=\vb 0$, $\vb v=\vb 0$ & $\vb u=\vb 0$\\
+PD-02 & $e_{p,x}=+1$, $v=0$ & $u_x=+2.25$ (positive, toward reference)\\
+PD-03 & At reference with $v_x=+0.5$ & $u_x=-1.35$ (braking)\\
+PD-04 & Closed-loop eigenvalues, one axis & $0.85375\pm0.03333j$, $|z|=0.8544$; $\det A_{\text{cl}}=0.73$\\
+PD-05 & Continuous poles mapped by $e^{sh}$ & $0.87185\pm0.05709j$ (compare with PD-04)\\
+PD-06 & Stability margins \eqref{eq:pdstable} & $hK_D=0.27<2$; $h^2K_P+2hK_D=0.5625<4$\\
+PD-07 & Diagonal step $(0.2,0.2,0.2)$, no caps active & Identical time histories on all three axes\\
+\end{testtable}
+
+\subsection{Pitfalls}
+\begin{itemize}
+  \item Differentiating the position error numerically instead of using
+    measured velocity produces a spike every time the waypoint jumps.
+  \item Tuning with large steps hides the linear behavior behind saturation;
+    tune small first, then study saturation as a separate question.
+  \item A sign error in $K_D$ produces a loop that looks fine for one tick and
+    then diverges. PD-03 catches it.
+\end{itemize}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Derive \eqref{eq:pdchar} and show that $\det A_{\text{cl}}=1-hK_D$.
+  \item Derive \eqref{eq:pdstable} from the Jury conditions
+    $\chi(1)>0$, $\chi(-1)>0$, $|\chi(0)|<1$.
+  \item For your chosen gains, how large may $h$ become before the loop is
+    unstable? Is that bound relevant to the project? Why or why not?
+  \item When the acceleration cap is active for the whole approach, the agent
+    reaches the target with speed determined by the cap, not the gains.
+    Estimate the stopping distance from $v_{\max}$ at $a_{\max}$ and compare it
+    with $a_{\max}/K_P$. What does the comparison predict about overshoot after
+    a large step?
+\end{enumerate}

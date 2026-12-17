@@ -1,0 +1,106 @@
+\section{Software Architecture}\label{sec:arch}
+
+\subsection{Structure}
+The simulation is organized as small functions with explicit inputs and
+outputs, connected by one loop that owns time. \Cref{fig:arch} shows the data
+flow for one tick. Every block is a function; every arrow is a documented
+argument or return value. Nothing is shared through global variables.
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[
+  blk/.style={draw,rounded corners=1pt,minimum height=10mm,text width=29mm,
+    align=center,font=\small,fill=black!3},
+  lbl/.style={font=\scriptsize,fill=white,inner sep=1pt},
+  >={Stealth[length=2mm]}]
+\node[blk] (snap) at (0,0) {Snapshot\\$\vb x_{\mathrm C},\ \vb x_{\mathrm R}$};
+\node[blk] (pol)  at (3.7,0) {Role policies\\(\cref{sec:policies})};
+\node[blk] (cc)   at (7.9,1.0) {Chaser controller\\(memory $\mathcal M_{\mathrm C}$)};
+\node[blk] (rc)   at (7.9,-1.0) {Runner controller\\(memory $\mathcal M_{\mathrm R}$)};
+\node[blk] (world) at (12.1,0) {World step\\(\cref{sec:worldupdate})};
+\node[blk] (ev)   at (7.9,-3.0) {Event check\\(\cref{sec:events})};
+\node[blk] (log)  at (3.7,-3.0) {Logger};
+\draw[->] (snap) -- (pol);
+\draw[->] (pol.east) -- node[lbl,above left]{$\vb x_{r,\mathrm C}$} (cc.west);
+\draw[->] (pol.east) -- node[lbl,below left]{$\vb x_{r,\mathrm R}$} (rc.west);
+\draw[->] (cc.east) -- node[lbl,above right]{$\vb u_{\mathrm C}$} (world.west);
+\draw[->] (rc.east) -- node[lbl,below right]{$\vb u_{\mathrm R}$} (world.west);
+\draw[->] (world.south) |- node[lbl,pos=0.75,above]{$\vb x^{+}$, flags} (ev.east);
+\draw[->] (ev) -- node[lbl,above]{status} (log);
+\draw[->] (log.west) -| node[lbl,pos=0.75,left]{next tick} (snap.south);
+\end{tikzpicture}
+\caption{Data flow for one tick. Both controllers read the same snapshot and
+their own private memory; the world advances both agents together.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Component responsibilities}
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
+  \item[Configuration] Holds world parameters, controller settings, the random
+    seed, initial states, and a scenario identifier. Validated once when a
+    match is initialized.
+  \item[Role policies] Read one snapshot and return both references,
+    $\vb x_{r,\mathrm C}$ and $\vb x_{r,\mathrm R}$, per
+    \eqref{eq:chaser-ref}--\eqref{eq:runner-ref}. They contain no controller
+    logic and no memory.
+  \item[Controller step] Reads one agent's state, its reference, its parameters,
+    and its private memory. Returns the requested acceleration, the updated
+    memory, and a diagnostics structure. PID memory holds the integral
+    accumulator; MPC memory may hold the previous solution for warm starting.
+    LQR and PD are memoryless.
+  \item[World step] Takes both requests and advances both agents. Returns the
+    new states, effective inputs, cap flags, and wall-reset flags.
+  \item[Match runner] Owns time. Initializes memory, runs the loop of
+    \cref{fig:arch}, applies the event rules, and writes the log.
+  \item[Benchmark and analysis] Repeat matches over a scenario suite, compute
+    metrics from saved logs, and produce tables and figures. They never call
+    controllers directly.
+\end{description}
+
+A single controller interface for all methods is the most important design
+decision in this section. If PID, LQR, and MPC share one call signature, the
+match runner does not need to know which controller it is driving, and the
+nine-pairing extension in \cref{sec:extensions} requires no changes to the
+runner. A suggested signature is given in \cref{app:interfaces}.
+
+\subsection{Data conventions}
+\begin{itemize}
+  \item Store the two agents' states as a $6\times2$ array, column~1 chaser and
+    column~2 runner, with rows ordered as in \eqref{eq:model3}. Any clear
+    convention is acceptable; write it in a comment at the top of every
+    function that touches it.
+  \item Commands apply over intervals; states are sampled at instants. With $K$
+    applied commands the log holds $K+1$ state samples. Command $k$ acts on the
+    interval $[t_k,t_{k+1})$ and is plotted with \texttt{stairs}.
+  \item Controller memory belongs to one agent in one match. Reinitialize all
+    memory at the start of every match.
+\end{itemize}
+
+\subsection{Design procedure}
+\begin{enumerate}[label=\arabic*.]
+  \item On paper, write the inputs, outputs, and dimensions of every function
+    in \cref{fig:arch}. Include one expected numerical result for each.
+  \item Implement the match runner with a trivial controller that always
+    returns $\vb u=\vb 0$. Run one match and inspect a logged tick by hand
+    against the data convention.
+  \item Add the role policies and confirm the references for a hand-computed
+    snapshot (Exercise~2.2).
+  \item Only then begin the controllers.
+\end{enumerate}
+
+\begin{testtable}{Integration tests for the architecture.}{tab:archtests}
+I-01 & Swap the order in which the two controllers are evaluated & Logs identical to the bit\\
+I-02 & Both agents with equal velocities, zero commands, interior start & Separation constant to $10^{-12}$ until a wall is reached\\
+I-03 & Run the same match twice in one session & Identical logs; confirms memory is reset\\
+I-04 & Zero-command controller, 300 ticks & $K=300$, 301 samples, status \texttt{timeout}, all states finite and inside the arena\\
+I-05 & Snapshot $\vb p_{\mathrm R}=(4,0,0)$, $\vb p_{\mathrm C}=(3,0,0)$, $d_w=2$, $m=0.5$ & Runner waypoint $(4.5,0,0)$\\
+\end{testtable}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Why must the controller return its updated memory rather than modify a
+    shared variable? Describe a bug that I-01 would catch and one that I-03
+    would catch.
+  \item The PID anti-windup rule in \cref{sec:pid} depends on which caps acted.
+    The world knows this only after the step. Propose two ways for the
+    controller to obtain this information and state one disadvantage of each.
+\end{enumerate}

@@ -1,0 +1,125 @@
+\section{Problem Definition}\label{sec:problem}
+
+\subsection{The game}
+Two point masses, the chaser and the runner, move inside the cube
+$[-L,L]^3$. Each tick, both agents read one common snapshot of the full state
+of both agents, each role policy converts that snapshot into a reference for
+its agent, each controller converts its reference into an acceleration
+request, and the world advances both agents simultaneously. A \emph{tag}
+occurs when the sampled separation is at or below $r_{\text{tag}}$. A
+\emph{timeout} ends the match unsuccessfully at $T_{\max}$.
+
+\subsection{Assumptions}
+The following assumptions define the core study. Each is a modeling choice,
+and changing any of them defines a new experiment configuration.
+\begin{enumerate}[label=A\arabic*.]
+  \item Each agent is a point mass with direct acceleration input (a double
+    integrator per axis). There is no drag, gravity, or actuator lag.
+  \item Both agents have identical limits. Limits are applied per component
+    (a box constraint), not on the vector norm.
+  \item Controllers receive the exact state of both agents (no noise, no
+    delay).
+  \item Both agents act on the same snapshot; neither sees the other's current
+    command.
+  \item References are \emph{held}: the reference velocity is zero, and MPC
+    holds the reference constant across its prediction horizon.
+  \item Tag detection is evaluated only at sample instants.
+\end{enumerate}
+
+Assumption A2 has a consequence worth noting now: with per-component caps the
+maximum speed along a diagonal is $\sqrt3\,v_{\max}$, so motion is not
+isotropic. The choice is made because box limits are linear and therefore
+enter the MPC problem as linear constraints. Record it in the configuration
+and keep it in mind when interpreting trajectories that favor diagonals.
+
+\subsection{Baseline configuration}
+\Cref{tab:params} lists the development configuration. Rows marked
+\emph{suggested} were not fixed in Revision~2 and are offered as starting
+points to evaluate, not as validated choices.
+
+\begin{table}[htbp]\centering\small
+\caption{Baseline configuration (normalized units).}\label{tab:params}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Parameter & Value & Comment\\
+\midrule
+Arena half-width $L$ & 5.0 LU & Arena is $[-5,5]^3$\\
+Sample period $h$ & 0.10 TU & Shared by world and all controllers\\
+Velocity cap $v_{\max}$ & 1.0 LU/TU & Per component\\
+Acceleration cap $a_{\max}$ & 0.8 LU/TU$^2$ & Per component\\
+Tag radius $r_{\text{tag}}$ & 0.30 LU & Inclusive ($\le$)\\
+Timeout $T_{\max}$ & 30 TU & 300 ticks\\
+Runner waypoint distance $d_w$ & 2.0 LU & Suggested\\
+Interior margin $m$ & 0.5 LU & Suggested; waypoints lie in $[-L+m,\,L-m]^3$\\
+Runner PD tuning & $\omega_n=1.5$, $\zeta=0.9$ & Suggested starting point ($K_P=2.25$, $K_D=2.70$)\\
+Initial states & Inside $[-4,4]^3$, at rest, separation $>3$ LU & Suggested sampling rule\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+During preparation of this guide a rough independent simulation of this
+configuration (PD chaser, PD runner) produced a mix of tags and timeouts, so
+the configuration is not degenerate. That check is not a substitute for the
+reader's own results and none of its outcomes are reported here.
+
+\subsection{Role policies}\label{sec:policies}
+The role policies are the same for every controller. They are the ``guidance''
+layer of the problem; the controllers are the ``control'' layer.
+
+\paragraph{Chaser.} The chaser's reference is the runner's current position
+with zero reference velocity:
+\begin{equation}
+  \vb x_{r,\mathrm C} = \begin{bmatrix}\vb p_{\mathrm R}\\ \vb 0\end{bmatrix}.
+  \label{eq:chaser-ref}
+\end{equation}
+This is pure pursuit with no lead. Because the runner moves, a chaser tracking
+\eqref{eq:chaser-ref} always lags; \cref{sec:extensions} discusses velocity
+feedforward as an extension.
+
+\paragraph{Runner.} The runner seeks a waypoint a fixed distance directly away
+from the chaser, projected into an interior box:
+\begin{equation}
+  \vb w_{\mathrm R} = \clip\!\left(\vb p_{\mathrm R} + d_w
+  \frac{\vb p_{\mathrm R}-\vb p_{\mathrm C}}{\lVert \vb p_{\mathrm R}-\vb p_{\mathrm C}\rVert},\;
+  -(L-m),\; L-m\right),
+  \qquad \vb x_{r,\mathrm R} = \begin{bmatrix}\vb w_{\mathrm R}\\ \vb 0\end{bmatrix}.
+  \label{eq:runner-ref}
+\end{equation}
+The projection keeps the runner from commanding itself into a wall, but it also
+means a runner pushed toward a corner has its waypoint pinned there. That
+behavior is part of the game, and the report should distinguish it from
+controller behavior. The direction in \eqref{eq:runner-ref} is undefined when
+the agents coincide; that state is already a tag, but the function must still
+return a finite value (for example, the runner's current position).
+
+\subsection{Hypotheses}
+Write hypotheses before any tuning. Three candidates are given; replace them
+with your own if you prefer, but keep the form: a claim, a scenario that could
+contradict it, and the plot that would show it.
+\begin{enumerate}[label=H\arabic*.]
+  \item Integral action does not improve tag rate against a moving runner and
+    lengthens recovery after saturation. \emph{Test:} PID versus PD chaser on a
+    reversal scenario; plot the integral contribution and commanded
+    acceleration.
+  \item With inactive constraints, LQR and MPC request nearly identical
+    accelerations; differences in outcome arise only when caps are active.
+    \emph{Test:} log both laws on the same snapshots; plot their difference
+    against a cap-active flag.
+  \item A longer MPC horizon changes outcomes mainly in near-wall scenarios.
+    \emph{Test:} $N=10$ versus $N=20$ on near-wall starts; plot separation and
+    wall-contact events.
+\end{enumerate}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item For the parameters in \cref{tab:params}, compute the minimum time for
+    one agent starting at rest to reach $v_{\max}$ on one axis, and the distance
+    covered while doing so. Compare these with the arena size. What does the
+    comparison suggest about how often the velocity cap will be active?
+  \item Evaluate \eqref{eq:runner-ref} by hand for
+    $\vb p_{\mathrm R}=(4,0,0)$ and $\vb p_{\mathrm C}=(3,0,0)$. Which component is
+    clipped? Describe what the runner does next if the chaser keeps
+    approaching along the $x$ axis.
+  \item Both agents have identical limits. Argue informally why the chaser can
+    still tag the runner. Which assumption or rule makes it possible?
+\end{enumerate}

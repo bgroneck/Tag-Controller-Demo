@@ -1,0 +1,122 @@
+\section{PID Control}\label{sec:pid}
+
+PID adds memory to PD by accumulating position error. The question this
+section prepares you to answer is whether that memory helps against a moving
+target, or whether it mainly stores error that must later be unwound.
+
+\subsection{Theory}
+Per axis, with the accumulator updated by forward Euler,
+\begin{align}
+  \vb u_k &= K_P\vb e_{p,k} + K_D\vb e_{v,k} + K_I\vb z_k, \label{eq:pid}\\
+  \vb z_{k+1} &= \vb z_k + h\,\vb e_{p,k}\quad\text{(subject to the anti-windup rule below).}
+  \label{eq:pidint}
+\end{align}
+The command at tick $k$ uses the \emph{stored} accumulator $\vb z_k$; the update
+to $\vb z_{k+1}$ is decided afterward, once it is known which limits acted.
+The accumulator is zero at the start of every match.
+
+\paragraph{When integral action helps.} Integral action removes steady-state
+error caused by a constant disturbance or a constant reference velocity. In a
+separate fixture with a constant disturbance acceleration added to the plant,
+PD settles with an offset of $d/K_P$, and PID removes it. Against a runner that
+reverses direction, the accumulated error points the wrong way after each
+reversal and must be unwound, which delays the turn. Both effects should be
+demonstrated, not assumed.
+
+\paragraph{Stability of the unsaturated loop.} With the model \eqref{eq:model1},
+the one-axis closed loop with state $[e_p;\,v;\,z]$ has characteristic polynomial
+\begin{equation}
+  \chi(z) = z^3 + (hK_D + h^2K_P - 3)\,z^2 + (3 - 2hK_D - h^2K_P + h^3K_I)\,z + (hK_D - 1).
+  \label{eq:pidchar}
+\end{equation}
+With $K_I=0$ this factors as $(z-1)$ times the PD polynomial
+\eqref{eq:pdchar}: the uncontrolled accumulator is a pole at $z=1$. As $K_I$
+increases from zero that pole moves inside the unit circle, and a complex pair
+reaches the unit circle when
+\begin{equation}
+  K_I = K_PK_D, \label{eq:pidbound}
+\end{equation}
+provided the PD conditions \eqref{eq:pdstable} hold and $h^2K_P<4$. The
+unsaturated loop is therefore stable for $0<K_I<K_PK_D$. This is the same bound
+that the Routh criterion gives for the continuous loop
+$s^3+K_Ds^2+K_Ps+K_I$; for this particular discretization the boundary does not
+depend on $h$. The derivation is in \cref{app:pidbound}.
+
+\subsection{Anti-windup by conditional integration}
+When a cap is active the plant cannot respond to further increases in the
+command, but \eqref{eq:pidint} keeps accumulating. The stored error then has to
+be unwound before the command can change sign, which appears as overshoot and
+slow recovery. Conditional integration (also called clamping) stops
+integration only when integrating would push the command further into the
+limit. Per axis $i$:
+\begin{equation}
+  z_{i,k+1} =
+  \begin{cases}
+    z_{i,k} & \text{if axis } i \text{ is limited and } e_{p,i,k}\,u_{i,k} > 0,\\
+    z_{i,k} + h\,e_{p,i,k} & \text{otherwise.}
+  \end{cases}
+  \label{eq:aw}
+\end{equation}
+``Limited'' means the effective acceleration on that axis differs from the
+request (acceleration or velocity cap), or the agent is on a wall and the
+request points outward. The second condition allows integration that
+\emph{reduces} the command, so the accumulator can unwind while saturated.
+
+A convenient way to evaluate ``limited'' inside the controller, without waiting
+for the world, is to call the same cap function the world uses
+(\cref{sec:worldupdate}, steps 1--3) on the agent's own state and request, and
+to check $|p_i|=L$ for walls. Test that this prediction agrees with the world's
+flags.
+
+\subsection{Design procedure}
+\begin{enumerate}[label=\arabic*.]
+  \item Extend the PD step to \eqref{eq:pid}--\eqref{eq:aw}. Memory holds
+    $\vb z$. Log the P, I, and D contributions separately.
+  \item Confirm that $K_I=0$ reproduces the PD controller exactly.
+  \item Build a constant-disturbance fixture (one axis, add a constant
+    acceleration $d$ inside the test harness, not the world). Show the PD
+    offset $d/K_P$ and its removal by PID.
+  \item Start the chaser from your PD gains and a small $K_I$, well inside
+    \eqref{eq:pidbound}. Run the large-step and reversal fixtures with and
+    without anti-windup and compare overshoot and recovery time.
+  \item Test a prolonged wall contact followed by an inward waypoint.
+  \item Record the selected gains and anti-windup behavior and freeze them for
+    evaluation.
+\end{enumerate}
+
+\begin{testtable}{PID tests. $K_P=2.25$, $K_D=2.70$, $h=0.1$ unless stated.}{tab:pidtests}
+PID-01 & $K_I=0$, any input sequence & Output identical to PD\\
+PID-02 & Eigenvalues of the unsaturated loop, $K_I=0.5$ & $0.96322$, $0.92461$, $0.81967$ (all real)\\
+PID-03 & Stability boundary & $K_I=6.0$: $\max|z|=0.99958$; $K_I=6.15$: $\max|z|=1.00042$; boundary $K_PK_D=6.075$\\
+PID-04 & Constant disturbance $d$, PD only, settled & Offset $d/K_P$\\
+PID-05 & Same, PID & Offset $\to0$\\
+PID-06 & Request saturated, $e_{p}u>0$ & Accumulator unchanged\\
+PID-07 & Request saturated, $e_{p}u<0$ & Accumulator updated (unwinding allowed)\\
+PID-08 & New match after a match that left $\vb z\ne\vb 0$ & $\vb z=\vb 0$ at $t=0$\\
+PID-09 & Controller's predicted cap flags vs.\ world flags, interior & Identical\\
+\end{testtable}
+
+\subsection{Pitfalls}
+\begin{itemize}
+  \item Updating $\vb z$ \emph{before} computing $\vb u_k$ silently changes the
+    law and shifts the stability boundary. Keep the order in
+    \eqref{eq:pid}--\eqref{eq:pidint}.
+  \item Freezing integration whenever any cap is active (instead of using the
+    sign condition) prevents unwinding and can latch the accumulator.
+  \item Wall contacts are a second source of windup that the cap flags alone do
+    not reveal. Without the wall condition in \eqref{eq:aw} the accumulator
+    grows while the agent is pinned.
+\end{itemize}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Derive \eqref{eq:pidchar} by writing the closed loop as a $3\times3$
+    state matrix. Check your result numerically against PID-02.
+  \item Verify numerically, for two other pairs $(K_P,K_D)$ and two values of
+    $h$, that the boundary is $K_PK_D$. Then read \cref{app:pidbound}.
+  \item The chaser's reference moves at up to $v_{\max}$ per axis. A PD chaser
+    tracking a reference moving at constant velocity $c$ settles with a constant
+    lag. Find it. Does PID remove it? What does that imply for H1?
+  \item Describe a scenario in which conditional integration still produces
+    noticeable windup.
+\end{enumerate}

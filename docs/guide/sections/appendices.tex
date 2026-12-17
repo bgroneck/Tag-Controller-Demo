@@ -1,0 +1,117 @@
+\section{Derivation of the Discrete LQR}\label{app:lqr}
+
+Let $V(\vb e)$ be the minimum of \eqref{eq:lqrcost} starting from $\vb e$. The
+principle of optimality gives the Bellman equation
+\begin{equation}
+  V(\vb e) = \min_{\vb u}\left[\vb e\T Q\vb e + \vb u\T R\vb u + V(A\vb e + B\vb u)\right].
+\end{equation}
+Assume $V(\vb e)=\vb e\T P\vb e$ with $P=P\T$. The bracketed term is then
+\begin{equation}
+  \vb e\T Q\vb e + \vb u\T R\vb u + (A\vb e+B\vb u)\T P(A\vb e+B\vb u),
+\end{equation}
+which is a convex quadratic in $\vb u$ because $R+B\T PB\succ0$. Setting its
+gradient to zero,
+\begin{equation}
+  2R\vb u + 2B\T P(A\vb e+B\vb u) = \vb 0
+  \;\Longrightarrow\;
+  \vb u = -(R+B\T PB)^{-1}B\T PA\,\vb e = -K\vb e.
+\end{equation}
+Substituting $\vb u=-K\vb e$ back and requiring the result to equal
+$\vb e\T P\vb e$ for every $\vb e$ gives
+\begin{equation}
+  P = Q + K\T RK + (A-BK)\T P(A-BK),
+\end{equation}
+which, after expanding and using the expression for $K$, simplifies to the
+DARE \eqref{eq:dare}. The first form is useful as an independent residual
+check (Exercise: verify that both forms give the same residual for your $P$).
+
+The same argument applied to a finite horizon $N$ with terminal cost
+$\vb e_N\T P_f\vb e_N$ produces the Riccati \emph{recursion}
+$P_{k} = Q + A\T P_{k+1}A - A\T P_{k+1}B(R+B\T P_{k+1}B)^{-1}B\T P_{k+1}A$ with
+$P_N=P_f$. If $P_f=P$, every $P_k=P$, and the first optimal move equals the LQR
+move. This is the basis of the MPC equivalence test.
+
+\section{PID Stability Boundary}\label{app:pidbound}
+
+Write \eqref{eq:pidchar} as $\chi(z) = (z-1)\chi_{\text{PD}}(z) + h^3K_I\,z$,
+where $\chi_{\text{PD}}$ is \eqref{eq:pdchar}.
+
+\paragraph{Small $K_I$.} At $K_I=0$ there is a root at $z=1$. Linearizing about
+it, $(z-1)\chi_{\text{PD}}(1) + h^3K_I\approx0$, and since
+$\chi_{\text{PD}}(1)=h^2K_P$, the root moves to $z\approx1-hK_I/K_P$, inside the
+unit circle for $K_I>0$. The other two roots start at the stable PD poles.
+
+\paragraph{Real crossings.} $\chi(1)=h^3K_I$ vanishes only at $K_I=0$.
+$\chi(-1)=-8+4hK_D+2h^2K_P-h^3K_I$, which is negative for every $K_I>0$ when
+$h^2K_P+2hK_D<4$. No real root crosses the unit circle for $K_I>0$.
+
+\paragraph{Complex crossing.} Suppose the roots are $e^{\pm j\theta}$ and a real
+$\lambda$. The product of the roots is $-\chi(0)=1-hK_D$, so $\lambda=1-hK_D$.
+Then $\chi(z)=(z-\lambda)(z^2-2\cos\theta\,z+1)$. Matching the $z^2$
+coefficient gives $2\cos\theta = 2-h^2K_P$, which requires $0<h^2K_P\le4$.
+Matching the $z^1$ coefficient gives
+\begin{equation}
+  1+(2-h^2K_P)(1-hK_D) = 3-2hK_D-h^2K_P+h^3K_I
+  \;\Longrightarrow\; K_I = K_PK_D.
+\end{equation}
+Hence the roots stay inside the unit circle for $0<K_I<K_PK_D$ and a complex
+pair leaves at $K_I=K_PK_D$, independent of $h$. The values in PID-03 confirm
+this numerically.
+
+\section{Suggested Interfaces}\label{app:interfaces}
+
+The signatures below fix inputs and outputs only. Names are suggestions; the
+point is that each function has one responsibility and documented dimensions.
+Bodies are intentionally omitted.
+
+\begin{lstlisting}
+% Configuration
+cfg = default_config()                 % struct of all parameters (baseline table)
+validate_config(cfg)                   % errors on wrong size, sign, or range
+
+% Model (shared by LQR and MPC)
+[A, B] = plant_matrices(h)             % A: 6x6, B: 6x3 (three-axis model)
+
+% Role policies (no memory)
+[xrC, xrR] = role_policies(X, cfg)     % X: 6x2 [chaser runner]; xr*: 6x1
+
+% Controller step (common interface for PD, PID, LQR, MPC)
+[u, mem, diag] = controller_step(ctrl, x, xr, mem, cfg)
+%   ctrl : struct with .type and precomputed parameters (gains, K, H, ...)
+%   x    : 6x1 agent state;  xr : 6x1 reference
+%   mem  : controller memory (PID accumulator, MPC previous solution)
+%   u    : 3x1 requested acceleration
+%   diag : struct for logging (P/I/D terms, solver status, solve time)
+mem = controller_init(ctrl)            % fresh memory at match start
+
+% World
+[Xn, eff] = world_step(X, U, cfg)      % U: 3x2 requests; eff: effective
+                                       % accel, cap flags, wall resets
+[status, done] = check_events(Xn, k, cfg)
+
+% Match and benchmark
+log     = run_match(cfg, ctrlC, ctrlR, scenario)
+results = run_benchmark(cfg, ctrlSet, suite)
+T       = summarize_results(results)   % metrics as defined in Sec. 10
+
+% MPC building blocks
+[F, G]  = prediction_matrices(A, B, N) % F: 6Nx6, G: 6Nx3N
+\end{lstlisting}
+
+\section{Research Notebook Template}\label{app:notebook}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+Field & Entry\\
+\midrule
+Date / commit & \\
+Question & What is this change or run meant to establish?\\
+Configuration & Scenario IDs, controller settings, anything changed since last entry\\
+Prediction & Expected outcome, written before running\\
+Observation & What happened; figure or run ID\\
+Explanation & Mechanism, with the logged signal that supports it\\
+Decision & Keep, revert, or next experiment\\
+\bottomrule
+\end{tabularx}
+\end{center}
