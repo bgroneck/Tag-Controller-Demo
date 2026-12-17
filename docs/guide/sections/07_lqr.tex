@@ -1,0 +1,125 @@
+\section{Discrete-Time LQR}\label{sec:lqr}
+
+PD gains were chosen by matching a second-order response. LQR instead chooses
+the gains by minimizing a quadratic cost on the model of
+\cref{sec:world}. The designer's decisions move from ``what gains?'' to ``how
+much does a unit of error cost relative to a unit of effort?''.
+
+\subsection{Error coordinates and cost}
+For the held reference $\vb x_r=[\vb p_r;\vb 0]$ define $\vb e=\vb x-\vb x_r$
+(measured minus reference). Because $\vb x_r$ is an equilibrium of free motion,
+$A\vb x_r=\vb x_r$, and the error obeys the same dynamics as the state:
+\begin{equation}
+  \vb e_{k+1} = A\vb e_k + B\vb u_k. \label{eq:errdyn}
+\end{equation}
+LQR minimizes the infinite-horizon cost
+\begin{equation}
+  J = \sum_{k=0}^{\infty}\left(\vb e_k\T Q\,\vb e_k + \vb u_k\T R\,\vb u_k\right),
+  \qquad Q=Q\T\succeq0,\quad R=R\T\succ0. \label{eq:lqrcost}
+\end{equation}
+
+\paragraph{Choosing weights.} A practical starting point is Bryson's rule:
+make $Q$ and $R$ diagonal with each entry equal to the inverse square of the
+largest acceptable value of that variable,
+\begin{equation}
+  Q_{ii} = 1/\bar e_i^{\,2},\qquad R_{jj} = 1/\bar u_j^{\,2}.
+\end{equation}
+Only the ratio of $Q$ to $R$ affects the gain. Increasing position weight makes
+the controller value proximity more; increasing $R$ makes it gentler. Use the
+same weights on all three axes so that the design keeps the symmetry of the
+plant.
+
+\subsection{Solution}
+Assume the optimal cost-to-go is quadratic, $V(\vb e)=\vb e\T P\vb e$. The
+Bellman equation, minimized over $\vb u$, gives (derivation in
+\cref{app:lqr})
+\begin{align}
+  \vb u &= -K\vb e,\qquad K = (R + B\T PB)^{-1}B\T PA, \label{eq:lqrgain}\\
+  P &= Q + A\T PA - A\T PB\,(R + B\T PB)^{-1}B\T PA. \label{eq:dare}
+\end{align}
+Equation \eqref{eq:dare} is the discrete algebraic Riccati equation (DARE). A
+unique stabilizing solution $P\succ0$ exists when $(A,B)$ is stabilizable and
+$(A,Q^{1/2})$ is detectable. The double integrator is controllable, and a
+diagonal $Q$ with positive position and velocity weights is sufficient for
+detectability. In code, evaluate $(R+B\T PB)^{-1}B\T PA$ with a linear solve
+(\texttt{(R + B'*P*B) \textbackslash{} (B'*P*A)}), not with \texttt{inv}.
+
+\paragraph{One axis, then three.} With $Q=Q_1\otimes I_3$ and $R=R_1I_3$, the
+three-axis problem separates into three identical single-axis problems, and
+\begin{equation}
+  P = P_1\otimes I_3,\qquad K = K_1\otimes I_3 = \begin{bmatrix} k_pI_3 & k_vI_3\end{bmatrix}.
+\end{equation}
+Solving the $2\times2$ problem by hand or by iteration and comparing with the
+$6\times6$ toolbox result is a strong check of both.
+
+\paragraph{Saturation.} The analysis above assumes the caps are never active.
+They frequently are, so the closed loop in the game is nonlinear and the
+stability guarantee does not carry over. Validate saturated behavior with
+simulation, and treat the pole check as a test of the \emph{unsaturated}
+design only.
+
+\subsection{Reference design}
+For a check value, take $\bar e_p=1$~LU, $\bar e_v=1$~LU/TU, and
+$\bar u=a_{\max}=0.8$~LU/TU$^2$, so $Q_1=\diag(1,1)$ and $R_1=1/0.64=1.5625$.
+With $h=0.1$,
+\begin{equation}
+  P_1 = \begin{bmatrix}18.727 & 11.599\\ 11.599 & 22.721\end{bmatrix},\qquad
+  K_1 = \begin{bmatrix}0.74231 & 1.39013\end{bmatrix},\qquad
+  \lambda(A_1-B_1K_1) = 0.92678\pm0.04541j.
+\end{equation}
+A 1~LU position error from rest therefore requests $0.74$~LU/TU$^2$, just under
+the cap, which is what Bryson's rule was asked to do. These weights are a test
+case, not a recommendation; your own choice should come from your tuning
+procedure.
+
+\subsection{Design procedure}
+\begin{enumerate}[label=\arabic*.]
+  \item Build $A$ and $B$ from \eqref{eq:model3} in one function shared by LQR
+    and MPC.
+  \item Choose $Q$ and $R$ by Bryson's rule and record the reasoning.
+  \item Compute $K$ and $P$ with \texttt{dlqr} (or \texttt{idare}). Check the
+    returned dimensions: $K$ is $3\times6$.
+  \item Independently, iterate \eqref{eq:dare} from $P=Q$ in base MATLAB until
+    the largest element change is below a tolerance. Compare with the toolbox.
+  \item Implement the controller step: form $\vb e$, return $-K\vb e$. The gain
+    is computed once per configuration, outside the loop.
+  \item Compare LQR and PD on the same small step (unsaturated) and the same
+    large step (saturated). Explain the similarities before looking for
+    differences in live matches.
+\end{enumerate}
+
+\begin{testtable}{LQR tests. Reference design: $Q_1=\diag(1,1)$, $R_1=1.5625$, $h=0.1$.}{tab:lqrtests}
+LQR-01 & Single-axis gain & $K_1=[0.74231,\ 1.39013]$\\
+LQR-02 & Three-axis gain from $Q_1\otimes I_3$, $R_1I_3$ & $K=K_1\otimes I_3$ to $10^{-10}$\\
+LQR-03 & DARE residual $\lVert\text{RHS}-P\rVert_\infty$ of \eqref{eq:dare} & Order $10^{-14}$ relative to $\lVert P\rVert$\\
+LQR-04 & Closed-loop eigenvalues & $0.92678\pm0.04541j$ (each three times in 3D); all $|z|<1$\\
+LQR-05 & Riccati iteration from $P=Q$, stop at max change $<10^{-10}$ & Agrees with LQR-01; about 170 iterations\\
+LQR-06 & $\vb e=\vb 0$ & $\vb u=\vb 0$\\
+LQR-07 & $\vb e=(-1,0,0,0,0,0)$ (agent 1 LU short of reference on $x$) & $\vb u=(0.74231,0,0)$\\
+LQR-08 & $P$ symmetric and positive definite & $\lVert P-P\T\rVert$ at round-off; \texttt{chol} succeeds\\
+\end{testtable}
+
+\subsection{Pitfalls}
+\begin{itemize}
+  \item Using $\vb e = \vb x_r - \vb x$ with $\vb u=-K\vb e$ flips the sign of the
+    controller. LQR-07 catches it.
+  \item Calling \texttt{lqr} (continuous time) instead of \texttt{dlqr} returns
+    gains for a different problem without error.
+  \item \texttt{dlqr} returns its outputs in the order $K$, then the Riccati
+    solution, then the closed-loop poles. Check the documentation for your
+    release rather than assuming.
+\end{itemize}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Compare $K_1$ with the PD gains $K_P=\omega_n^2$, $K_D=2\zeta\omega_n$.
+    What $\omega_n$ and $\zeta$ does the reference LQR design correspond to?
+    Which controller is more aggressive, and what do you expect that to mean
+    for tag rate?
+  \item Scale $Q_1$ by 10 with $R_1$ fixed. Predict the direction of change of
+    each gain and the closed-loop poles, then check.
+  \item Set the velocity weight to zero. Is $(A_1,Q_1^{1/2})$ still detectable?
+    Does the DARE still have a stabilizing solution?
+  \item Explain why the LQR guarantee does not cover a match in which the
+    acceleration cap is active for most of the approach.
+\end{enumerate}

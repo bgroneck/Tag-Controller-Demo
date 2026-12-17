@@ -1,0 +1,63 @@
+\section{Verification and Validation Plan}\label{sec:verification}
+
+Verification asks whether each component does what its specification says.
+Validation asks whether the assembled experiment can answer the research
+question. Both are needed: a perfectly verified simulation of an unfair
+comparison still produces a misleading result.
+
+\subsection{Test levels}
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
+  \item[Unit] One function, one behavior, hand-computed expectation
+    (\cref{tab:worldtests,tab:pdtests,tab:pidtests,tab:lqrtests,tab:mpctests}).
+  \item[Integration] Components agree with each other: evaluation-order
+    invariance, memory reset, prediction versus world (\cref{tab:archtests}).
+  \item[Experiment] The benchmark is complete, fair, and reproducible
+    (\cref{tab:exptests}).
+  \item[Sensitivity] Conclusions survive reasonable changes to modeling choices
+    (\cref{sec:sensitivity}).
+\end{description}
+
+\subsection{Tolerance policy}
+Compare floating-point quantities with a tolerance tied to their scale and
+state it in the test. Values derived from a few arithmetic operations on
+$O(1)$ numbers (W-01, MPC-01) can use an absolute tolerance near $10^{-12}$.
+Values that come from an iterative solver (DARE, QP) need a relative
+tolerance consistent with the solver's own tolerance, typically $10^{-8}$ to
+$10^{-6}$. Compare flags, statuses, labels, and counts exactly. Never derive
+an expected value by calling the function under test.
+
+\subsection{Experiment tests}
+\begin{testtable}{Experiment-level tests.}{tab:exptests}
+E-01 & Evaluation suite with $S$ scenarios & Exactly $3S$ primary runs; each scenario ID appears once per chaser\\
+E-02 & Initial states across chasers for one scenario & Identical, bit for bit\\
+E-03 & One metric recomputed by hand from a saved log & Matches the benchmark table\\
+E-04 & Repeat one run with the same seed & Identical log\\
+E-05 & Fast crossing: agents pass within $r_{\text{tag}}$ between samples & Documented as a miss at $h$; detected at $h/4$\\
+E-06 & Every log & All states finite; all positions in $[-L,L]$; one terminal status\\
+\end{testtable}
+
+\subsection{Sensitivity checks}\label{sec:sensitivity}
+Repeat a representative subset of scenarios with one change at a time:
+\begin{itemize}
+  \item Sample period $h/2$ (rebuild LQR; hold $Nh$ constant for MPC).
+  \item MPC horizon $N=10$ versus $N=20$.
+  \item Solver tolerance tightened by a factor of 100.
+  \item Runner waypoint distance $d_w$ varied by $\pm50\%$.
+\end{itemize}
+Report which conclusions change. A conclusion that reverses under one of
+these changes is a statement about the modeling choice, not the controller.
+
+\subsection{Practice}
+Use MATLAB function-based tests (\texttt{functiontests}, \texttt{runtests},
+\texttt{verifyEqual} with \texttt{AbsTol} or \texttt{RelTol}). Keep each test
+small enough to name the behavior it checks. When a test fails, reduce the
+failure to the smallest input that reproduces it, fix the behavior, and keep
+that input as a regression test. Run the full suite before every benchmark run
+and record the commit identifier with the results.
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item For each test in \cref{tab:worldtests}, identify which line of
+    \cref{sec:worldupdate} it exercises. Is any line untested?
+  \item Construct the initial conditions for E-05 by hand.
+\end{enumerate}

@@ -1,0 +1,102 @@
+\section{Introduction}\label{sec:intro}
+
+\subsection{Purpose}
+This guide supports a self-directed project whose aim is to build working
+understanding of three feedback design methods used throughout guidance,
+navigation, and control: proportional-integral-derivative (PID) control, the
+discrete-time linear quadratic regulator (LQR), and linear model predictive
+control (MPC). The vehicle for the study is a simple pursuit game, chosen
+because it exercises the features that separate the three methods: actuator and
+rate limits, a moving reference, hard geometric boundaries, and a measurable
+outcome.
+
+The reader writes all of the software. The guide supplies what a design review
+would expect to see before code is written: the plant model and its
+assumptions, the derivation of each control law, a procedure for building each
+component, verification targets with numerical values, and questions that test
+understanding. Short interface signatures appear in \cref{app:interfaces}; no
+function bodies are given.
+
+\subsection{Research question}
+\emph{How do PID, LQR, and MPC chasers differ in their ability to tag a reactive
+runner when acceleration, velocity, and the arena are bounded, and which
+mechanisms explain the differences?}
+
+The primary study pits each of the three chasers against one fixed
+PD-controlled runner. ``Fixed'' means the runner's policy and gains do not
+change between chasers; its trajectory still differs because it reacts to each
+chaser. A nine-pairing study, in which the runner may also use each controller,
+is described as an extension in \cref{sec:extensions}.
+
+\subsection{How to use this guide}
+Work through \cref{sec:problem,sec:world,sec:arch} before writing any
+controller. Each controller section (\cref{sec:pd,sec:pid,sec:lqr,sec:mpc})
+follows the same structure:
+\begin{enumerate}[label=(\alph*)]
+  \item \textbf{Theory}: the control law and why it has the form it does.
+  \item \textbf{Design procedure}: numbered steps to build and tune the component.
+  \item \textbf{Verification}: a table of tests with conditions and expected
+    results. Numerical values were computed independently in double precision
+    for this guide and are given to four or five significant figures.
+  \item \textbf{Pitfalls}: errors that are easy to make and hard to diagnose.
+  \item \textbf{Exercises}: questions to answer in writing before moving on.
+\end{enumerate}
+A component is ready to join the simulation when every test in its table
+passes. \Cref{sec:verification} organizes all of the tests by level and adds
+experiment-level and sensitivity checks; together they form the regression
+suite.
+
+\subsection{Deliverables}
+\begin{enumerate}[label=D\arabic*.]
+  \item A MATLAB repository containing the world model, role policies, three
+    chaser controllers, the match runner, analysis functions, and a
+    function-based test suite.
+  \item A reproducible benchmark: frozen configuration, saved initial states,
+    and a script that regenerates every reported table and figure.
+  \item A 3D replay of representative matches.
+  \item A short technical report (\cref{sec:report}) that answers the research
+    question and traces each observed behavior to a controller mechanism, the
+    role policy, or a world rule.
+\end{enumerate}
+
+\subsection{Prerequisites and software}
+The reader is assumed to be comfortable with linear algebra, state-space models,
+and basic MATLAB. The core simulation, plotting, and tests require only base
+MATLAB. \texttt{dlqr} (or \texttt{idare}) requires Control System Toolbox and
+\texttt{quadprog} requires Optimization Toolbox. Both toolbox calls can be
+replaced by base-MATLAB exercises (Riccati iteration in \cref{sec:lqr}; an
+unconstrained linear solve in \cref{sec:mpc}), which is useful for
+understanding even when the toolboxes are available.
+
+\subsection{Schedule}
+\Cref{tab:schedule} is a two-week plan. The order matters more than the dates:
+each phase ends with a verification gate, and later phases assume the earlier
+gates have passed.
+
+\begin{table}[htbp]\centering\small
+\caption{Suggested two-week schedule.}\label{tab:schedule}
+\begin{tabularx}{\linewidth}{@{}lX>{\raggedright\arraybackslash}p{0.3\linewidth}@{}}
+\toprule
+Days & Work & Exit gate\\
+\midrule
+1--3 & Problem definition, configuration, world model, event rules, logging & World tests W-01 to W-13 pass\\
+4--5 & PD law; tune and freeze the runner; add PID with anti-windup & PD and PID tests pass; runner gains recorded\\
+6--7 & Discrete LQR; small-step comparison with PD & LQR tests pass; LQR versus PD step plot\\
+8--10 & MPC prediction, unconstrained QP, input and velocity constraints & MPC tests pass, including LQR equivalence\\
+11--12 & Freeze tuning; run the evaluation suite & Integration and experiment tests pass\\
+13--14 & Figures, replay, technical report & Report regenerates from a clean run\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+If MPC takes longer than planned, finish the unconstrained equivalence test
+(\cref{sec:mpc}) before adding further constraint types, and protect the final
+two days for analysis and writing. An unexplained comparison is worth less than
+a smaller one that is understood.
+
+\subsection{Research notebook}
+Keep a dated notebook throughout. For each meaningful change record the
+question being asked, the configuration, the prediction made before running,
+the observed result, and the decision taken. A template is given in
+\cref{app:notebook}. The notebook is the raw material for the final report and
+is the only defense against tuning choices that cannot later be explained.
