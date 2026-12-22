@@ -1,0 +1,73 @@
+\section{Lab Comparison}\label{sec:compare}
+
+This section is the main result of the project. All four laws now exist and have
+passed their own tests; the task is to put them side by side and explain what
+differs.
+
+\subsection{Procedure}
+\begin{enumerate}[label=\arabic*.]
+  \item Freeze the designs and record them: PD, PID, LQR (matched effort), and
+    MPC with the same weights as LQR. Keep the LQR reference design of
+    \cref{sec:lqr} as a fifth column, because it shows the effect of tuning
+    alone.
+  \item Before running, fill in a \emph{predicted} copy of
+    \cref{tab:labresults}. Use \cref{sec:predictions} for L-4 and L-7 and the
+    delay margins for L-6. For the rest, write an ordering and a reason.
+  \item Run all tests with one script. Compute metrics from saved logs.
+  \item Compare with your predictions first and with \cref{app:reference}
+    second.
+  \item For each surprising entry, find the logged signal that explains it.
+\end{enumerate}
+
+\begin{table}[htbp]\centering\small
+\caption{Lab results layout, to be filled by the reader.}\label{tab:labresults}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xccccc@{}}
+\toprule
+Test & Metric & PD & PID & LQR ref. & LQR & MPC\\
+\midrule
+-- & Gains or weights & & & & &\\
+-- & Phase margin, delay margin & & & & &\\
+L-1 & Overshoot, settling time, $J_u$ & & & & &\\
+L-2 & Overshoot, settling time, $J_u$ & & & & &\\
+L-3 & Overshoot, settling time after the switch & & & & &\\
+L-4 & Final offset & & & & &\\
+L-5 & Overshoot at $b=0.7$ and $1.3$ & & & & &\\
+L-6 & Largest delay that still settles & & & & &\\
+L-7 & Final lag & & & & &\\
+L-8 & Overshoot, settling time, $J_u$ & -- & -- & -- & &\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Questions to answer}
+\begin{enumerate}[label=Q\arabic*.]
+  \item On this plant LQR is a PD law with gains chosen another way. What, then,
+    did LQR contribute to the design?
+  \item In L-2, compare the LQR and MPC position histories and then their applied
+    commands. Where do they differ, and does that difference move the vehicle?
+  \item What is different about L-8 that makes the LQR and MPC trajectories
+    separate? Use \eqref{eq:dstop}.
+  \item Which tests does integral action improve and which does it worsen? Is
+    the overshoot in L-1 windup?
+  \item Which controller would you choose for each of: a known constant
+    disturbance, an uncertain delay, and tight actuator limits?
+\end{enumerate}
+
+\subsection{What this plant cannot show}\label{sec:plantlimits}
+Expect modest differences. The plant has independent axes, no unstable modes,
+and perfectly measured states. LQR therefore has no coupling to exploit, and MPC
+differs from a clipped LQR mainly when braking saturates, when a constraint must
+be anticipated, or when the future reference is known. This is a property of the
+plant and not evidence that LQR and MPC are of little use. A coupled, unstable
+plant is the recommended follow-on (\cref{sec:future}).
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Repeat L-2 for LQR with $R$ scaled by $0.03$, $0.1$, $0.3$, $1$, and
+    $3$. Plot overshoot and settling time against the scale. Which metric is
+    more sensitive to tuning?
+  \item Give the MPC the future reference in L-3 (preview, \cref{sec:preview}).
+    When does it begin to brake? Is this comparison with LQR fair? State what
+    each controller was told.
+  \item Write one paragraph for a reader who asks ``which controller is best?''
+\end{enumerate}

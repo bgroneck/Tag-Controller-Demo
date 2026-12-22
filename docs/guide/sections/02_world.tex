@@ -1,0 +1,201 @@
+\section{Plant Model and World Rules}\label{sec:world}
+
+One vehicle, one plant, and one set of limits are used throughout the project.
+The world model is the simulated truth. Controllers are designed from their own
+copy of the model, which equals the truth by default and differs from it only
+in the tests that ask what happens when it is wrong.
+
+\subsection{The setting}
+Picture a small spacecraft test vehicle floating on air bearings over a very flat
+floor. Laboratories use such vehicles, often called \emph{free-flyers}, to
+rehearse spacecraft motion on the ground [\ref{ref:airbearing}]. With almost no
+friction, a thruster firing changes the velocity, and the vehicle then coasts
+until something pushes it again. That is the model used here.
+
+\example{A puck on an air-hockey table behaves the same way. Pushing it gives it
+speed, not a new position, and it does not stop where you want unless you push
+back at the right moment. Every controller in this guide is a different way of
+deciding when to push back.}
+
+In the lab, one free-flyer (the \emph{seeker}) moves along a line to a docking
+target (\cref{fig:axis}). In the tag demo the same seeker becomes the chaser.
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[>={Stealth[length=2mm]},font=\small]
+\draw[black!45] (-6,-0.45) -- (6,-0.45);
+\foreach \x/\l in {-5/-L,-2.4/-2,0/0,2.4/2,5/L}
+  {\draw[black!45] (\x,-0.45) -- (\x,-0.58); \node[below,text=black!70] at (\x,-0.58) {$\l$};}
+\draw[line width=1.6pt,black!60] (-5,-0.45) -- (-5,0.75) (5,-0.45) -- (5,0.75);
+\flyer{-1.6}{0}
+\draw[->,seeker,thick] (-1.2,0.12) -- (0.1,0.12) node[right,text=black]{$v$};
+\draw[->,black!70,line width=2pt] (-1.2,-0.17) -- (-0.55,-0.17) node[right,text=black]{$\tilde u$};
+\draw[dashed,black!55,thick] (2.05,-0.35) rectangle (2.75,0.35);
+\node[above] at (2.4,0.4) {target $p_r$};
+\node[above] at (-1.6,0.4) {seeker $p$};
+\draw[<->,black!60] (-1.6,1.15) -- node[above]{error $p_r-p$} (2.4,1.15);
+\node[below,text=black!70] at (6,-0.58) {LU};
+\end{tikzpicture}
+\caption{The one-axis lab. The seeker (blue square) moves along a line to a
+docking target. Not to scale.}\label{fig:axis}
+\end{figure}
+
+\subsection{Assumptions}
+\begin{enumerate}[label=A\arabic*.]
+  \item Each agent is a point mass with direct acceleration input (a double
+    integrator per axis). There is no drag, gravity, or actuator lag.
+  \item Acceleration and velocity limits are applied per component (a box), not
+    to the vector norm.
+  \item Controllers receive exact states: no noise and no measurement delay.
+  \item In the baseline, references are \emph{held}: the reference velocity is
+    zero and MPC keeps the reference constant over its horizon. Leading and
+    preview (\cref{sec:lead,sec:preview}) relax this deliberately.
+\end{enumerate}
+Assumption A2 means the maximum speed along a 3D diagonal is $\sqrt3\,v_{\max}$.
+The box is chosen because its limits are linear and enter MPC as linear
+constraints. The velocity cap and the walls are rules of this simulated world,
+not laws of motion.
+
+\subsection{Baseline parameters}
+\Cref{tab:params} applies to every test unless the test says otherwise. Tag-specific
+parameters are in \cref{tab:tagparams}.
+\begin{table}[htbp]\centering\small
+\caption{Baseline configuration (normalized units).}\label{tab:params}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Parameter & Value & Comment\\
+\midrule
+Number of axes $n$ & 1, 2, or 3 & 1 for the lab; 2 then 3 for the tag demo\\
+Arena half-width $L$ & 5.0 LU & Arena is $[-5,5]^n$\\
+Sample period $h$ & 0.10 TU & Shared by the world and all controllers\\
+Velocity cap $v_{\max}$ & 1.0 LU/TU & Per component\\
+Acceleration cap $a_{\max}$ & 0.8 LU/TU$^2$ & Per component\\
+Input gain $b$ & 1 & True plant only; 0.7 and 1.3 in L-5\\
+Disturbance $d$ & 0 & True plant only; 0.1 LU/TU$^2$ in L-4\\
+Input delay $n_d$ & 0 ticks & True plant only; 1, 3, 5 in L-6\\
+PD tuning & $\omega_n=1.5$, $\zeta=0.9$ & Suggested ($K_P=2.25$, $K_D=2.70$); also the runner's design\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Discrete-time model}\label{sec:model}
+For one axis, let $p$ and $v$ be position and velocity and let $u$ be the
+commanded acceleration, held constant over a tick. The world updates velocity
+first and then uses the \emph{new} velocity to update position:
+\begin{align}
+  v_{k+1} &= v_k + h\,u_k, \label{eq:vupdate}\\
+  p_{k+1} &= p_k + h\,v_{k+1} = p_k + h\,v_k + h^2 u_k. \label{eq:pupdate}
+\end{align}
+In matrix form, with $\vb x_k=[p_k;\,v_k]$,
+\begin{equation}
+  \vb x_{k+1} = A_1\vb x_k + B_1 u_k,\qquad
+  A_1=\begin{bmatrix}1 & h\\ 0 & 1\end{bmatrix},\quad
+  B_1=\begin{bmatrix}h^2\\ h\end{bmatrix}.
+  \label{eq:model1}
+\end{equation}
+
+This recurrence is the semi-implicit (symplectic) Euler method. Exact
+integration of a constant acceleration over one tick, the zero-order-hold
+discretization, would instead give $B_1=[h^2/2;\,h]$. Neither is wrong; what
+matters is that the world and every controller model agree. This guide uses
+\eqref{eq:model1} throughout. If you change the discretization you must rebuild
+LQR gains and MPC matrices and rerun all prediction tests.
+
+\paragraph{Several axes.} Order the state with all positions first, then all
+velocities; in three axes $\vb x=[p_x;p_y;p_z;v_x;v_y;v_z]$. For $n$ axes the
+model is
+\begin{equation}
+  A = A_1\otimes I_n = \begin{bmatrix} I_n & hI_n\\ 0 & I_n\end{bmatrix},\qquad
+  B = B_1\otimes I_n = \begin{bmatrix} h^2 I_n\\ hI_n\end{bmatrix},
+  \label{eq:model3}
+\end{equation}
+so $A\in\R^{2n\times2n}$ and $B\in\R^{2n\times n}$. The Kronecker structure says
+the axes are independent copies of the same plant. A design made on one axis
+therefore lifts to several (\cref{sec:lqr}), and any coupling between axes in a
+free-motion test indicates an indexing error. Write every function for general
+$n$; do not hard-code 3 or 6.
+
+\subsection{World update}\label{sec:worldupdate}
+One call to the world update advances one agent by one tick, in this order:
+\begin{enumerate}[label=\arabic*.]
+  \item Limit the command per component:
+    $\tilde{\vb u} = \clip(\vb u,-a_{\max},a_{\max})$. This is the \emph{applied
+    command}, and it is what effort metrics use.
+  \item Apply the true plant and limit the new velocity:
+    \begin{equation}
+      \vb v^{+} = \clip\bigl(\vb v + h(b\,\tilde{\vb u}+\vb d),\,-v_{\max},\,v_{\max}\bigr).
+      \label{eq:truth}
+    \end{equation}
+    With the baseline values $b=1$, $\vb d=\vb 0$ this is \eqref{eq:vupdate}.
+  \item Record the realized acceleration
+    $\vb a^{\text{eff}} = (\vb v^{+}-\vb v)/h$ and per-component flags for which
+    cap acted.
+  \item Propose the next position $\vb p^{+} = \vb p + h\vb v^{+}$.
+  \item For every coordinate with $|p^{+}_i| > L$: set $p^{+}_i=\pm L$ (the wall
+    it crossed), set $v^{+}_i=0$, and record a wall reset. Other coordinates are
+    untouched, so tangential motion is preserved.
+\end{enumerate}
+Because $v^{+}_i$ is zeroed only when the proposed position lies outside the
+arena, an agent on a wall with inward velocity moves inward normally. The
+realized acceleration is logged \emph{before} any wall reset.
+
+\paragraph{Input delay.} Delay belongs to the loop, not to the single-tick
+update. Keep a first-in, first-out buffer of $n_d$ commands, initialized to
+zero. Each tick, push the new request and apply the oldest entry.
+
+\paragraph{Wall contact.} An agent is \emph{in contact} at sample $k$ if any
+coordinate satisfies $|p_i| = L$. A contact episode is a maximal run of
+consecutive in-contact samples; count episodes, not samples. Decide this
+definition now and keep it fixed.
+
+\subsection{Design procedure}
+\begin{enumerate}[label=\arabic*.]
+  \item Write the configuration structure and a validation function that
+    checks every field's size, sign, and range (\cref{app:interfaces}).
+  \item Write the single-agent update following \cref{sec:worldupdate}, with
+    inputs and outputs documented by dimension.
+  \item Write tests W-01 to W-13 (\cref{tab:worldtests}) \emph{before} running a
+    closed loop. Expected values must be computed by hand or by an independent
+    method, never by calling the function under test.
+\end{enumerate}
+
+\begin{testtable}{World model tests. $h=0.1$, $L=5$, $v_{\max}=1$, $a_{\max}=0.8$; $b=1$, $d=0$, $n_d=0$ unless stated. Use an absolute tolerance of $10^{-12}$ on positions and velocities.}{tab:worldtests}
+W-01 & One axis: $p=0.40$, $v=0.20$, $u=0.50$ & $v^{+}=0.25$, $p^{+}=0.425$\\
+W-02 & $p=0$, $v=0.5$, $u=0$, ten ticks & $p=0.5$, $v=0.5$; no flags set\\
+W-03 & From rest, $\vb u=(2,-2,0.5)$ & $\vb a^{\text{eff}}=(0.8,-0.8,0.5)$; $\vb v^{+}=(0.08,-0.08,0.05)$; $\vb p^{+}=(0.008,-0.008,0.005)$; acceleration flag on $x,y$ only\\
+W-04 & $v=0.95$, $u=0.8$ & $v^{+}=1.0$; $a^{\text{eff}}=0.5$; $\Delta p=0.1$; velocity flag set\\
+W-05 & Upper wall: $p_x=4.98$, $v_x=0.30$, $u=0$ & Proposal $5.01$; returns $p_x=5$, $v_x=0$; wall reset on $x$\\
+W-06 & Lower wall: $p_x=-4.99$, $v_x=-0.50$, $u=0$ & $p_x=-5$, $v_x=0$\\
+W-07 & On wall, inward: $p_x=5$, $v_x=-0.2$, $u=0$ & $p_x=4.98$, $v_x=-0.2$; no reset\\
+W-08 & Tangential: $\vb p=(4.98,0,0)$, $\vb v=(0.3,0.4,0)$ & $\vb p=(5,0.04,0)$, $\vb v=(0,0.4,0)$\\
+W-09 & Corner: $\vb p=(4.98,4.98,0)$, $\vb v=(0.3,0.3,0)$ & $\vb p=(5,5,0)$, $\vb v=\vb 0$; resets on $x$ and $y$\\
+W-10 & Pressing on wall: $p_x=5$, $v_x=0$, $u=0.8$ & $p_x=5$, $v_x=0$; $a^{\text{eff}}=0.8$ logged; wall reset logged\\
+W-11 & From rest, $u=2$, $b=0.7$ & $\tilde u=0.8$, $v^{+}=0.056$, $p^{+}=0.0056$ (clip first, then gain)\\
+W-12 & From rest, $u=0$, $d=0.1$ & $\tilde u=0$, $v^{+}=0.01$, $p^{+}=0.001$\\
+W-13 & From rest, $n_d=2$, requests $0.5,0,0$ & At rest for two ticks; after the third, $v=0.05$, $p=0.005$\\
+\end{testtable}
+
+\subsection{Pitfalls}
+\begin{itemize}
+  \item \textbf{Clip and gain in the wrong order.} The actuator limits the
+    command; the plant then responds with gain $b$. W-11 catches the reverse.
+  \item \textbf{Velocity cap after the wall.} Applying the wall rule before the
+    velocity cap can move an agent differently. Follow the stated order.
+  \item \textbf{Leaking the truth.} A controller that reads $b$, $\vb d$, or
+    $n_d$ from the plant configuration makes L-4 to L-6 meaningless.
+\end{itemize}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Derive the zero-order-hold $B_1$ by integrating $\ddot p = u$ over one
+    tick. For $h=0.1$ and a step from rest with $u=0.8$, how far apart are the
+    two models after 10 ticks? After 100?
+  \item Show that $A=A_1\otimes I_n$ is consistent with the state ordering
+    above. What would $A$ look like for the interleaved ordering
+    $[p_x;v_x;p_y;v_y;p_z;v_z]$?
+  \item An agent already at $v_{\max}$ keeps requesting $u=+0.8$. Compare the
+    applied command $\tilde u$ with the realized acceleration
+    $a^{\text{eff}}$. Which one should an effort metric use if effort stands for
+    fuel?
+  \item Compute the time and distance needed to reach $v_{\max}$ from rest. What
+    does the answer suggest about how often each cap acts in a 4~LU step?
+\end{enumerate}

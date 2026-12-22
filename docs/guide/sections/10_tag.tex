@@ -1,0 +1,207 @@
+\section{Final Demonstration: Bounded Tag}\label{sec:tag}
+
+The final demonstration puts the lab controllers into a pursuit game without
+changing them. Its purpose is to show the controllers working together with a
+guidance rule, and to test whether the lab results predict behavior in a more
+complicated setting.
+
+\subsection{The game}
+Two free-flyers, the chaser and the runner, move inside $[-L,L]^n$, with $n=2$
+first and $n=3$ second. Each tick, both agents read one common snapshot, each
+role policy converts it into a reference, each controller converts its
+reference into an acceleration request, and the world advances both agents
+together. A \emph{tag} occurs when the sampled separation is at or below
+$r_{\text{tag}}$. A \emph{timeout} ends the match at $T_{\max}$.
+
+The two-dimensional game is seen from above and is far easier to read and debug
+than the three-dimensional one. The three-dimensional game uses the same
+functions with $n=3$; picture the vehicles leaving the test floor and flying
+freely in weightlessness.
+
+\subsection{Guidance and control}\label{sec:policies}
+The role policy decides \emph{where to go} and sees both agents. The controller
+decides \emph{how to get there} and sees its own state and a reference. Keeping
+these separate lets the controllers be swapped without touching the policies.
+
+\paragraph{Chaser.} The baseline reference is the runner's current position with
+zero velocity. A lead time $\tau$ and a velocity-matching switch $\sigma$ extend
+it:
+\begin{equation}
+  \vb x_{r,\mathrm C} =
+  \begin{bmatrix}\clip(\vb p_{\mathrm R}+\tau\,\vb v_{\mathrm R},\,-L,\,L)\\
+  \sigma\,\vb v_{\mathrm R}\end{bmatrix},\qquad
+  \tau\ge0,\quad \sigma\in\{0,1\}. \label{eq:chaser-ref}
+\end{equation}
+The defaults are $\tau=0$ and $\sigma=0$: pure pursuit with no lead. Put both in
+the configuration from the start, so that setting them to zero recovers the
+baseline exactly.
+
+\paragraph{Runner.} The runner seeks a waypoint a fixed distance directly away
+from the chaser, projected into an interior box:
+\begin{equation}
+  \vb w_{\mathrm R} = \clip\!\left(\vb p_{\mathrm R} + d_w
+  \frac{\vb p_{\mathrm R}-\vb p_{\mathrm C}}{\lVert \vb p_{\mathrm R}-\vb p_{\mathrm C}\rVert},\;
+  -(L-m),\; L-m\right),
+  \qquad \vb x_{r,\mathrm R} = \begin{bmatrix}\vb w_{\mathrm R}\\ \vb 0\end{bmatrix}.
+  \label{eq:runner-ref}
+\end{equation}
+The projection pins the waypoint in a corner when the runner is driven there.
+The direction is undefined when the agents coincide; that state is already a
+tag, but the function must still return a finite value, for example the runner's
+current position. The runner always uses the PD design of \cref{tab:params}. A
+fixed runner means fixed logic and gains, not a fixed path: it reacts to each
+chaser.
+
+\begin{table}[htbp]\centering\small
+\caption{Tag parameters. World parameters are in \cref{tab:params}.}\label{tab:tagparams}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Parameter & Value & Comment\\
+\midrule
+Tag radius $r_{\text{tag}}$ & 0.30 LU & Inclusive ($\le$)\\
+Timeout $T_{\max}$ & 30 TU & 300 ticks\\
+Runner waypoint distance $d_w$ & 2.0 LU & \\
+Interior margin $m$ & 0.5 LU & Waypoints lie in $[-L+m,\,L-m]^n$\\
+Lead time $\tau$, matching $\sigma$ & 0, 0 & Baseline chaser guidance\\
+Initial states & Uniform in $[-4,4]^n$, at rest & Reject pairs with separation $\le3$ LU\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Target leading}\label{sec:lead}
+\example{A quarterback throws to where the receiver will be, not to where the
+receiver is. The throw is wrong if the receiver turns.}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>={Stealth[length=2mm]},font=\small,scale=0.66]
+\draw[line width=1.4pt,black!60] (-5,-5) rectangle (5,5);
+\draw[dashed,black!30] (-4.5,-4.5) rectangle (4.5,4.5);
+\begin{scope}[shift={(-3,-2.2)}]\flyer{0}{0}\end{scope}
+\node[below] at (-3,-2.65) {chaser $\vb p_{\mathrm C}$};
+\draw[runner,fill=runner!25,line width=1pt] (1.2,-1) circle (0.42);
+\node[below] at (1.6,-1.5) {runner $\vb p_{\mathrm R}$};
+\draw[->,runner,thick] (1.2,-0.5) -- (1.2,0.75) node[right,text=black]{$\vb v_{\mathrm R}$};
+\draw[dashed,black!60,thick] (1.2,2) circle (0.42);
+\node[above] at (1.2,2.45) {aim point $\vb p_{\mathrm R}+\tau\vb v_{\mathrm R}$};
+\draw[->,black!60] (-2.4,-2.02) -- (0.7,-1.13);
+\draw[->,seeker,thick] (-2.6,-1.75) -- (0.8,1.65);
+\node[rotate=16,text=black!70,below,font=\footnotesize] at (-1.0,-1.72) {no lead};
+\node[rotate=45,above,font=\footnotesize] at (-1.1,-0.2) {with lead};
+\draw[dotted,black!60,thick] (1.7,-0.86) -- (3.13,-0.45);
+\draw[black!60] (3.0,-0.58) -- (3.26,-0.32) (3.0,-0.32) -- (3.26,-0.58);
+\node[above,font=\footnotesize] at (3.13,-0.3) {waypoint $\vb w_{\mathrm R}$};
+\node[text=black!60,font=\footnotesize] at (0,-4.15) {interior box, margin $m$};
+\end{tikzpicture}
+\caption{Top-down view of 2D tag. The chaser (blue square) can aim at the runner
+(orange circle) or ahead of it. The runner heads for a waypoint directly away from
+the chaser.}\label{fig:lead}
+\end{figure}
+
+A chaser aiming at where the runner \emph{is} lags behind it by
+\eqref{eq:lag}. Two remedies follow directly from the lab.
+\begin{itemize}
+  \item \textbf{Aim ahead} ($\tau>0$). Leading by $\tau$ shifts the target by
+    $\tau\vb v_{\mathrm R}$, which cancels the lag at constant velocity when
+    $\tau=\tau_\ell=k_v/k_p$.
+  \item \textbf{Match velocity} ($\sigma=1$). The velocity term becomes
+    $k_v(\vb v_{\mathrm R}-\vb v_{\mathrm C})$.
+\end{itemize}
+For PD and LQR the two are the same law. Since
+$k_p\tau_\ell\vb v_{\mathrm R}=k_v\vb v_{\mathrm R}$, the command with
+$\tau=k_v/k_p$, $\sigma=0$ equals the command with $\tau=0$, $\sigma=1$ exactly,
+as long as the arena clip in \eqref{eq:chaser-ref} is inactive. Using both adds
+lead on top of lead. For the suggested PD gains $\tau_\ell=1.2$~TU.
+
+Leading assumes the runner holds its velocity, which is wrong at every turn and
+wall. Give every chaser the same guidance rule within a comparison, and always
+include $\tau=0$. For MPC, use velocity matching only with the matching
+previewed positions (\cref{sec:preview}).
+
+\subsection{Events and termination}\label{sec:events}
+\begin{enumerate}[label=\arabic*.]
+  \item Before the first command, check the initial separation. If it is at or
+    below $r_{\text{tag}}$ the match ends as a tag at $t=0$ with $K=0$.
+  \item After each world update, evaluate the separation using \emph{both}
+    updated positions.
+  \item A tag on the final tick takes precedence over timeout.
+  \item Each match has exactly one terminal status, one terminal time, and an
+    explicit count $K$ of applied commands. The log holds $K+1$ state samples.
+\end{enumerate}
+Sampled detection can miss an encounter between ticks: agents closing at
+$2v_{\max}$ move up to $0.2$~LU per axis per tick, which is comparable to
+$r_{\text{tag}}$. Note this as a limitation.
+
+\subsection{Build procedure}
+\begin{enumerate}[label=\arabic*.]
+  \item Extend the loop to two agents. Compute both commands from one snapshot,
+    then advance both. Pass T-01 to T-05 with zero-command controllers.
+  \item Add the role policies. Pass T-06 to T-08.
+  \item Run the PD chaser against the PD runner in 2D and watch several matches
+    with the top-down replay.
+  \item From the lab results alone, write down which chaser designs you expect
+    to tag reliably and why.
+  \item Swap in PID, LQR, and MPC. Compare with your prediction.
+  \item Add leading and compare $\tau=0$, $0.5\,\tau_\ell$, and $\tau_\ell$.
+  \item Set $n=3$ and repeat the comparison.
+\end{enumerate}
+
+\begin{testtable}{Tag tests.}{tab:tagtests}
+T-01 & Initial separation $0.2$ & Status \texttt{tag}, $t=0$, $K=0$, one state sample\\
+T-02 & Separation vector $(0.3,0,0)$ & Tag (inclusive radius)\\
+T-03 & Tag first occurs on tick 300 & Status \texttt{tag}, $t=30$, $K=300$\\
+T-04 & Zero commands, equal velocities, interior start & Separation constant to $10^{-12}$ until a wall is reached\\
+T-05 & Swap the order in which the controllers are evaluated & Logs identical to the bit\\
+T-06 & $\vb p_{\mathrm R}=(4,0,0)$, $\vb p_{\mathrm C}=(3,0,0)$ & Runner waypoint $(4.5,0,0)$\\
+T-07 & $\vb p_{\mathrm R}=(4,0,0)$, $\vb v_{\mathrm R}=(0,1,0)$, $\tau=0.5$, $\sigma=0$ & Chaser reference $(4,0.5,0,0,0,0)$\\
+T-08 & PD chaser: $\tau=1.2$, $\sigma=0$ versus $\tau=0$, $\sigma=1$, clip inactive & Identical commands to round-off\\
+\end{testtable}
+
+\subsection{A small, honest comparison}\label{sec:experiment}
+Tune on about 20 development starts, freeze every setting, then evaluate all
+chasers on the same 50 new starts. Save the starts themselves, not only the
+seed. Report \cref{tab:tagmetrics} for every chaser.
+
+\begin{table}[htbp]\centering\small
+\caption{Tag metrics.}\label{tab:tagmetrics}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.33\linewidth}X@{}}
+\toprule
+Metric & Definition & Notes\\
+\midrule
+Tags & Count out of all starts & Always give both numbers\\
+Time to tag & Median over tagged matches & Report with the number of tags; a chaser that wins only easy starts can look fast\\
+Minimum separation & $\min_k\lVert\vb p_{\mathrm C,k}-\vb p_{\mathrm R,k}\rVert$ & Describes the timeouts\\
+Mean effort & $\frac1K\sum_k\lVert\tilde{\vb u}_k\rVert^2$ & Per tick, because matches differ in length\\
+MPC fallbacks & Ticks using the fallback & Should be zero\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+If every chaser tags on every start, the tag count no longer separates them:
+compare time to tag and effort. State results for the starts tested and avoid
+general claims about the methods. No significance test is needed for a
+demonstration.
+
+\subsection{Pitfalls}
+\begin{itemize}
+  \item \textbf{Sequential updates.} Updating the chaser and then computing the
+    runner's command from the chaser's new state gives the runner information
+    the chaser did not have. T-05 catches it.
+  \item \textbf{Floating-point radius tests.} In double precision $1.3-1.0>0.3$
+    but $4.3-4.0<0.3$. Build T-02 from a separation vector written directly.
+  \item \textbf{Reading the score as a verdict.} A tag count reflects the method,
+    the tuning, the runner's policy, and the walls together.
+\end{itemize}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Both agents have identical limits. Why can the chaser still tag the
+    runner? Which rule makes it possible?
+  \item Suppose the runner escapes from a corner and circles the arena at
+    $v_{\max}$ with the chaser behind it. Use \eqref{eq:lag} to predict the
+    separation at which a PD chaser settles. Can it ever close the gap?
+  \item Which lab test best predicts success at the moment the runner is
+    cornered? Defend your answer before running any match, then sweep that
+    property and check.
+  \item What information would a controller need to predict the runner
+    \emph{exactly}? Why would that comparison be unfair?
+\end{enumerate}

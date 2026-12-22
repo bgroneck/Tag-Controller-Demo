@@ -1,0 +1,57 @@
+\section{Verification Plan}\label{sec:verification}
+
+Verification asks whether each component does what its specification says.
+Validation asks whether the assembled experiment can answer the question being
+posed. A perfectly verified simulation of an unfair comparison still misleads.
+
+\subsection{Test levels}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.44\linewidth}X@{}}
+\toprule
+Level & Purpose & Where\\
+\midrule
+Unit & One function, one behavior, hand-computed expectation & \cref{tab:worldtests,tab:pdtests,tab:pidtests,tab:lqrtests,tab:mpctests}\\
+Integration & Components agree and no information leaks & \cref{tab:archtests,tab:tagtests}\\
+Lab & Closed-loop results match theory where theory applies & \cref{sec:predictions}, margins versus L-6\\
+Experiment & Comparison is complete, fair, and repeatable & \cref{tab:exptests}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Tolerance policy}
+Compare floating-point quantities with a tolerance tied to their scale and
+state it in the test. Values from a few arithmetic operations on $O(1)$ numbers
+can use an absolute tolerance near $10^{-12}$. Values from an iterative solver
+(DARE, QP) need a relative tolerance consistent with the solver's own, typically
+$10^{-8}$ to $10^{-6}$. When checking against a number printed in this guide,
+use the printed precision. Compare flags, labels, and counts exactly. Never
+derive an expected value by calling the function under test.
+
+\begin{testtable}{Experiment tests.}{tab:exptests}
+E-01 & Lab script & Every controller has exactly one row per test and variant\\
+E-02 & Starts used by each chaser in the tag comparison & Identical, bit for bit\\
+E-03 & One metric recomputed by hand from a saved log & Matches the table\\
+E-04 & Repeat one run & Identical log (exclude measured solve times)\\
+E-05 & Every log & All values finite; positions in $[-L,L]$; velocities within the cap\\
+\end{testtable}
+
+\subsection{Sensitivity checks}\label{sec:sensitivity}
+Repeat L-2 and L-8 with $h/2$ (rebuild LQR; keep the MPC duration $Nh$ fixed),
+and repeat ten tag starts with $d_w$ changed by $\pm50\%$. Report which
+conclusions change. A conclusion that reverses is a statement about the modeling
+choice, not about the controller.
+
+\subsection{Practice}
+Use MATLAB function-based tests (\texttt{functiontests}, \texttt{runtests},
+\texttt{verifyEqual} with \texttt{AbsTol} or \texttt{RelTol}). When a test fails,
+reduce it to the smallest input that reproduces the failure, fix the behavior,
+and keep that input as a regression test. Run the full suite before generating
+results and record the commit identifier with them.
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item For each test in \cref{tab:worldtests}, identify which step of
+    \cref{sec:worldupdate} it exercises. Is any step untested?
+  \item Name one error that would pass every unit test and still spoil the lab
+    comparison.
+\end{enumerate}

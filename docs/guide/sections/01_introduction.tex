@@ -1,102 +1,131 @@
 \section{Introduction}\label{sec:intro}
 
 \subsection{Purpose}
-This guide supports a self-directed project whose aim is to build working
+This guide supports a self-directed project whose aim is a working
 understanding of three feedback design methods used throughout guidance,
 navigation, and control: proportional-integral-derivative (PID) control, the
 discrete-time linear quadratic regulator (LQR), and linear model predictive
-control (MPC). The vehicle for the study is a simple pursuit game, chosen
-because it exercises the features that separate the three methods: actuator and
-rate limits, a moving reference, hard geometric boundaries, and a measurable
-outcome.
+control (MPC). The project has two parts.
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
+  \item[Part 1: the one-axis control lab (main work)]
+    Every controller drives the same vehicle along one axis through the same
+    eight tests. Each test isolates one idea: speed and damping, saturation,
+    reversal, disturbance, model error, delay, a moving reference, and
+    constraint awareness. This is where the methods are learned and compared.
+  \item[Part 2: the tag demonstration (final demo)]
+    The same controllers, unchanged, drive a chaser that tries to tag a moving
+    runner inside a walled arena, first in two dimensions and then in three.
+    The reader uses the lab results to predict what will happen, then checks.
+\end{description}
 
 The reader writes all of the software. The guide supplies what a design review
 would expect to see before code is written: the plant model and its
-assumptions, the derivation of each control law, a procedure for building each
-component, verification targets with numerical values, and questions that test
-understanding. Short interface signatures appear in \cref{app:interfaces}; no
+assumptions, the derivation of each control law, a build procedure,
+verification targets with numerical values, and questions that test
+understanding. Interface signatures appear in \cref{app:interfaces}; no
 function bodies are given.
 
-\subsection{Research question}
-\emph{How do PID, LQR, and MPC chasers differ in their ability to tag a reactive
-runner when acceleration, velocity, and the arena are bounded, and which
-mechanisms explain the differences?}
+\subsection{Why the lab comes first}
+Revision~3 compared the controllers mainly by how often each one won a game of
+tag. A tag count is one number that mixes together the controller, its tuning,
+the opponent's policy, and the walls, so a difference in that number is hard to
+trace to a cause. A preparatory simulation for this revision showed the problem
+directly: changing only the \emph{weights} of the LQR chaser changed its tag
+count by a factor of four (\cref{app:reftag}). In the lab, one thing changes at
+a time and each result can be checked against a hand calculation.
 
-The primary study pits each of the three chasers against one fixed
-PD-controlled runner. ``Fixed'' means the runner's policy and gains do not
-change between chasers; its trajectory still differs because it reacts to each
-chaser. A nine-pairing study, in which the runner may also use each controller,
-is described as an extension in \cref{sec:extensions}.
+\subsection{Learning objectives}
+After completing the project the reader should be able to:
+\begin{enumerate}[label=O\arabic*.]
+  \item Derive a discrete plant model, state its assumptions, and test a
+    simulation against it.
+  \item Choose PD gains from a desired speed and damping, and predict when
+    saturation will invalidate that design.
+  \item Explain what integral action fixes, what it costs, and why it needs
+    anti-windup.
+  \item Choose LQR weights deliberately and explain the gains they produce.
+  \item Build an MPC from its prediction equations, show that it reduces to LQR
+    when no constraint is active, and identify a case where it does better.
+  \item Measure robustness: gain, phase, and delay margins, and response to
+    disturbance and model error.
+  \item Compare controllers fairly, and separate the effect of a method from
+    the effect of its tuning.
+\end{enumerate}
 
 \subsection{How to use this guide}
-Work through \cref{sec:problem,sec:world,sec:arch} before writing any
-controller. Each controller section (\cref{sec:pd,sec:pid,sec:lqr,sec:mpc})
-follows the same structure:
+Work through \cref{sec:world,sec:arch,sec:lab} before writing any controller.
+Each controller section (\cref{sec:pd,sec:pid,sec:lqr,sec:mpc}) then has the
+same structure:
 \begin{enumerate}[label=(\alph*)]
   \item \textbf{Theory}: the control law and why it has the form it does.
-  \item \textbf{Design procedure}: numbered steps to build and tune the component.
-  \item \textbf{Verification}: a table of tests with conditions and expected
-    results. Numerical values were computed independently in double precision
-    for this guide and are given to four or five significant figures.
+  \item \textbf{Design procedure}: numbered steps to build and tune it.
+  \item \textbf{Verification}: tests with conditions and expected results,
+    computed independently in double precision for this guide.
   \item \textbf{Pitfalls}: errors that are easy to make and hard to diagnose.
   \item \textbf{Exercises}: questions to answer in writing before moving on.
 \end{enumerate}
-A component is ready to join the simulation when every test in its table
-passes. \Cref{sec:verification} organizes all of the tests by level and adds
-experiment-level and sensitivity checks; together they form the regression
-suite.
+\Cref{app:reference} contains reference results for the lab and the tag demo.
+Make and record your own predictions before opening it.
 
 \subsection{Deliverables}
 \begin{enumerate}[label=D\arabic*.]
-  \item A MATLAB repository containing the world model, role policies, three
-    chaser controllers, the match runner, analysis functions, and a
-    function-based test suite.
-  \item A reproducible benchmark: frozen configuration, saved initial states,
-    and a script that regenerates every reported table and figure.
-  \item A 3D replay of representative matches.
-  \item A short technical report (\cref{sec:report}) that answers the research
-    question and traces each observed behavior to a controller mechanism, the
-    role policy, or a world rule.
+  \item A MATLAB repository containing the plant model, the lab runner, four
+    control laws (PD, PID, LQR, MPC), analysis functions, and a function-based
+    test suite.
+  \item A lab comparison: one table and a small set of figures covering tests
+    L-1 to L-8, regenerated by one script.
+  \item A tag demonstration in 2D and 3D, with a replay.
+  \item A short technical report (\cref{sec:report}) that explains each
+    observed difference by a mechanism.
 \end{enumerate}
 
-\subsection{Prerequisites and software}
+\subsection{Prerequisites and software}\label{sec:software}
 The reader is assumed to be comfortable with linear algebra, state-space models,
-and basic MATLAB. The core simulation, plotting, and tests require only base
-MATLAB. \texttt{dlqr} (or \texttt{idare}) requires Control System Toolbox and
-\texttt{quadprog} requires Optimization Toolbox. Both toolbox calls can be
-replaced by base-MATLAB exercises (Riccati iteration in \cref{sec:lqr}; an
-unconstrained linear solve in \cref{sec:mpc}), which is useful for
-understanding even when the toolboxes are available.
+and basic MATLAB. Run \texttt{ver} to list the installed toolboxes.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.27\linewidth}X@{}}
+\toprule
+Software & Used for & Without it\\
+\midrule
+Base MATLAB & Simulation, PD, PID, plots, tests & Required\\
+Control System Toolbox & \texttt{dlqr}, \texttt{idare}, \texttt{allmargin} &
+  Iterate the Riccati equation (\cref{sec:lqr}); evaluate the loop gain on a
+  frequency grid (\cref{sec:margins})\\
+Optimization Toolbox & \texttt{quadprog} for constrained MPC &
+  Unconstrained MPC needs only a linear solve. Constrained MPC needs another QP
+  solver: OSQP, or Hildreth's method written by hand [\ref{ref:wang}]\\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \subsection{Schedule}
-\Cref{tab:schedule} is a two-week plan. The order matters more than the dates:
-each phase ends with a verification gate, and later phases assume the earlier
-gates have passed.
+\Cref{tab:schedule} gives six milestones. The durations are estimates, not
+measurements. The order matters more than the dates: each milestone ends with a
+gate, and later milestones assume the earlier gates have passed.
 
 \begin{table}[htbp]\centering\small
-\caption{Suggested two-week schedule.}\label{tab:schedule}
-\begin{tabularx}{\linewidth}{@{}lX>{\raggedright\arraybackslash}p{0.3\linewidth}@{}}
+\caption{Milestones. Durations are planning estimates in working days.}\label{tab:schedule}
+\begin{tabularx}{\linewidth}{@{}llX>{\raggedright\arraybackslash}p{0.29\linewidth}@{}}
 \toprule
-Days & Work & Exit gate\\
+ & Days & Work & Exit gate\\
 \midrule
-1--3 & Problem definition, configuration, world model, event rules, logging & World tests W-01 to W-13 pass\\
-4--5 & PD law; tune and freeze the runner; add PID with anti-windup & PD and PID tests pass; runner gains recorded\\
-6--7 & Discrete LQR; small-step comparison with PD & LQR tests pass; LQR versus PD step plot\\
-8--10 & MPC prediction, unconstrained QP, input and velocity constraints & MPC tests pass, including LQR equivalence\\
-11--12 & Freeze tuning; run the evaluation suite & Integration and experiment tests pass\\
-13--14 & Figures, replay, technical report & Report regenerates from a clean run\\
+M1 & 3 & Configuration, plant model, world step, lab runner with a zero-command controller & W-01 to W-13, I-01 to I-05\\
+M2 & 3 & PD, then PID with anti-windup, through the lab tests & PD and PID tests; lab rows for PD and PID\\
+M3 & 2 & Discrete LQR; reference and matched-effort designs & LQR tests; lab rows for LQR\\
+M4 & 4 & MPC: prediction, unconstrained QP, constraints, preview & MPC tests, including both LQR equivalences\\
+M5 & 2 & Margins, complete lab comparison, short lab write-up & \Cref{tab:labresults} filled and explained\\
+M6 & 3 & Tag demo in 2D and 3D, target leading, replay, report & T-01 to T-08; report regenerates\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-If MPC takes longer than planned, finish the unconstrained equivalence test
-(\cref{sec:mpc}) before adding further constraint types, and protect the final
-two days for analysis and writing. An unexplained comparison is worth less than
-a smaller one that is understood.
+If time runs short, cut from the end. A complete lab with no tag demo meets
+most of the objectives; a tag demo without the lab does not. If MPC takes
+longer than planned, finish the unconstrained equivalence test before adding
+constraints.
 
 \subsection{Research notebook}
-Keep a dated notebook throughout. For each meaningful change record the
-question being asked, the configuration, the prediction made before running,
-the observed result, and the decision taken. A template is given in
-\cref{app:notebook}. The notebook is the raw material for the final report and
-is the only defense against tuning choices that cannot later be explained.
+Keep a dated notebook. For each meaningful change record the question, the
+configuration, the prediction made \emph{before} running, the observed result,
+and the decision taken. A template is given in \cref{app:notebook}. Writing the
+prediction first is the habit that turns a simulation into an experiment.

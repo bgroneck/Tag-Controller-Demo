@@ -1,4 +1,4 @@
-% Bounded 3D Tag: Controller Design Project Guide (Revision 3)
+% Control Lab and Tag Demo: Controller Design Project Guide (Revision 4)
 % Build with:  latexmk -pdf main.tex   (or pdflatex main.tex twice)
 \documentclass[11pt,letterpaper]{article}
 
@@ -20,15 +20,18 @@
 \usepackage{enumitem}
 \setlist{itemsep=2pt,topsep=4pt}
 \usepackage{graphicx}
+\graphicspath{{figures/}}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,fit,calc}
-\usepackage{caption}
+\usepackage{float,caption}
 \captionsetup{font=small,labelfont=bf,labelsep=period}
 
 % ---------- Code listings (interfaces only) ----------
 \usepackage{xcolor}
 \definecolor{rule}{HTML}{8A9499}
 \definecolor{accent}{HTML}{1F3B4D}
+\definecolor{seeker}{HTML}{257DE0}  % lab vehicle and chaser
+\definecolor{runner}{HTML}{F47230}
 \usepackage{listings}
 \lstset{language=Matlab,basicstyle=\ttfamily\small,columns=fullflexible,
   keepspaces=true,frame=lines,rulecolor=\color{rule},framesep=4pt,
@@ -41,14 +44,15 @@
 \titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.8em}{}
 \titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.8em}{}
 \titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.8em}{}
-\titlespacing*{\section}{0pt}{18pt}{8pt}
-\newcommand{\sectionbreak}{\clearpage}
+\titlespacing*{\section}{0pt}{26pt}{8pt}
+\usepackage{needspace}
+\newcommand{\sectionbreak}{\needspace{0.3\textheight}}
 \usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.4pt}
-\fancyhead[L]{\small Bounded 3D Tag: Controller Design Project Guide}
-\fancyhead[R]{\small Rev.~3}
+\fancyhead[L]{\small PID, LQR, and MPC: Controller Design Project Guide}
+\fancyhead[R]{\small Rev.~4}
 \fancyfoot[C]{\small\thepage}
 
 % ---------- Cross-references ----------
@@ -68,6 +72,15 @@
 \newcommand{\note}[1]{\par\smallskip\noindent\textit{Note.}\ #1\par\smallskip}
 \newcommand{\caution}[1]{\par\smallskip\noindent\textit{Caution.}\ #1\par\smallskip}
 
+% Everyday comparison used to introduce an idea.
+\newcommand{\example}[1]{\par\smallskip\begin{quote}\noindent\textbf{Example.}\ #1\end{quote}\smallskip}
+
+% Free-flyer symbol at (x,y): body plus four thrusters.
+\newcommand{\flyer}[2]{\begin{scope}[shift={(#1,#2)}]
+  \foreach \sx in {-1,1}{\foreach \sy in {-1,1}{\fill[seeker] (\sx*0.35,\sy*0.2) circle (0.05);}}
+  \draw[seeker,fill=seeker!20,line width=1pt] (-0.32,-0.32) rectangle (0.32,0.32);
+  \end{scope}}
+
 % Verification-table environment: ID | Condition | Expected result
 \newenvironment{testtable}[2]
  {\begin{table}[htbp]\centering\small\caption{#1}\label{#2}
@@ -82,7 +95,7 @@
 \begin{titlepage}
 \thispagestyle{empty}
 \vspace*{1.2in}
-{\noindent\Huge\bfseries\color{accent} Bounded 3D Tag\par}
+{\noindent\huge\bfseries\color{accent} A Control Lab with a Tag Demonstration\par}
 \vspace{6pt}
 {\noindent\Large Controller Design Project Guide: PID, LQR, and MPC in MATLAB\par}
 \vspace{14pt}
@@ -91,19 +104,20 @@
 
 \noindent\begin{tabularx}{\linewidth}{@{}lX@{}}
 Document type & Self-directed project guide (theory, procedures, verification targets, exercises)\\
-Revision & 3\\
+Revision & 4\\
 Date & December 2026\\
 Prepared for & Brad Groneck\\
-Software & MATLAB R2024b; Control System Toolbox; Optimization Toolbox\\
+Software & MATLAB R2024b. Control System and Optimization Toolboxes are helpful; alternatives are given\\
 \end{tabularx}
 
 \vfill
-\noindent\textbf{Scope.} This guide defines a two-agent pursuit game in a bounded
-three-dimensional arena and leads the reader through designing, implementing,
-verifying, and comparing three chaser controllers: PID, discrete-time LQR, and
-linear MPC. It provides the model, derivations, design procedures, interface
-contracts, and numerical check values. It deliberately does not provide the
-implementation; all MATLAB code is to be written by the reader.
+\noindent\textbf{Scope.} This guide leads the reader through designing,
+implementing, verifying, and comparing PD, PID, discrete-time LQR, and linear MPC
+on one simple vehicle. The main work is a one-axis control lab in which every
+controller runs the same tests. A game of tag in two and three dimensions is the
+final demonstration. The guide provides the model, derivations, procedures,
+interface contracts, and numerical check values. It deliberately does not provide
+the implementation; all MATLAB code is to be written by the reader.
 
 \vspace{12pt}
 \noindent\begin{tabularx}{\linewidth}{@{}llX@{}}
@@ -115,6 +129,14 @@ Rev. & Date & Description\\
   explicit role-policy definitions, discrete stability analysis for PD and PID,
   numerical check values for every component, verification plan by test level,
   metric definitions, interface specifications, and end-of-section exercises.\\
+4 & Dec 2026 & Reorganized around a one-axis control lab; tag moved to a final 2D
+  and 3D demo. Added stability margins, disturbance, model-error, and delay tests,
+  target leading, MPC preview, everyday examples, reference results, next steps,
+  and future work. Interfaces now separate true plant from controller model.
+  Effort now uses the applied command. Dropped the nine-pairing study and
+  significance testing. Corrected: PID limit detection failed under
+  a disturbance; the note that the suggested PD tuning gives a mix of tags and
+  timeouts did not reproduce (it tagged on every start tested).\\
 \bottomrule
 \end{tabularx}
 \end{titlepage}
@@ -127,21 +149,22 @@ Rev. & Date & Description\\
 \clearpage
 \pagenumbering{arabic}
 \input{sections/01_introduction}
-\input{sections/02_problem}
-\input{sections/03_world}
-\input{sections/04_architecture}
+\input{sections/02_world}
+\input{sections/03_architecture}
+\input{sections/04_lab}
 \input{sections/05_pd}
 \input{sections/06_pid}
 \input{sections/07_lqr}
 \input{sections/08_mpc}
-\input{sections/09_verification}
-\input{sections/10_experiment}
-\input{sections/11_data}
-\input{sections/12_extensions}
+\input{sections/09_comparison}
+\input{sections/10_tag}
+\input{sections/11_verification}
+\input{sections/12_reporting}
+\input{sections/13_next_steps}
+\input{sections/14_future_work}
 
 \appendix
 \clearpage
-\renewcommand{\sectionbreak}{\vspace{12pt}}
 \input{sections/appendices}
 \input{sections/references}
 

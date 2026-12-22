@@ -5,6 +5,11 @@ the gains by minimizing a quadratic cost on the model of
 \cref{sec:world}. The designer's decisions move from ``what gains?'' to ``how
 much does a unit of error cost relative to a unit of effort?''.
 
+\example{Planning a drive. If arriving on time matters most, you accept burning
+more fuel; if fuel matters most, you accept arriving later. You do not choose the
+throttle at each moment. You state how much a minute is worth in fuel, and the
+best driving style follows. $Q$ and $R$ state that exchange rate.}
+
 \subsection{Error coordinates and cost}
 For the held reference $\vb x_r=[\vb p_r;\vb 0]$ define $\vb e=\vb x-\vb x_r$
 (measured minus reference). Because $\vb x_r$ is an equilibrium of free motion,
@@ -12,6 +17,11 @@ $A\vb x_r=\vb x_r$, and the error obeys the same dynamics as the state:
 \begin{equation}
   \vb e_{k+1} = A\vb e_k + B\vb u_k. \label{eq:errdyn}
 \end{equation}
+More generally, \eqref{eq:errdyn} holds whenever the reference itself follows the
+free motion $\vb x_{r,k+1}=A\vb x_{r,k}$. A target moving at constant velocity
+with a matching reference velocity does; a moving target with zero reference
+velocity does not, and that mismatch is the lag seen in L-7.
+
 LQR minimizes the infinite-horizon cost
 \begin{equation}
   J = \sum_{k=0}^{\infty}\left(\vb e_k\T Q\,\vb e_k + \vb u_k\T R\,\vb u_k\right),
@@ -26,7 +36,7 @@ largest acceptable value of that variable,
 \end{equation}
 Only the ratio of $Q$ to $R$ affects the gain. Increasing position weight makes
 the controller value proximity more; increasing $R$ makes it gentler. Use the
-same weights on all three axes so that the design keeps the symmetry of the
+same weights on every axis so that the design keeps the symmetry of the
 plant.
 
 \subsection{Solution}
@@ -53,8 +63,8 @@ Solving the $2\times2$ problem by hand or by iteration and comparing with the
 $6\times6$ toolbox result is a strong check of both.
 
 \paragraph{Saturation.} The analysis above assumes the caps are never active.
-They frequently are, so the closed loop in the game is nonlinear and the
-stability guarantee does not carry over. Validate saturated behavior with
+In L-2 they are, so the closed loop is nonlinear and the stability guarantee
+does not carry over. Validate saturated behavior with
 simulation, and treat the pole check as a test of the \emph{unsaturated}
 design only.
 
@@ -69,8 +79,17 @@ With $h=0.1$,
 \end{equation}
 A 1~LU position error from rest therefore requests $0.74$~LU/TU$^2$, just under
 the cap, which is what Bryson's rule was asked to do. These weights are a test
-case, not a recommendation; your own choice should come from your tuning
-procedure.
+case, not a recommendation.
+
+\paragraph{Matched-effort design.} Scaling $R_1$ alone until the L-1 effort equals
+that of the suggested PD design gives a scale of $0.077$, that is
+$R_1=0.077\times1.5625=0.1203$, and
+\begin{equation}
+  K_1=\begin{bmatrix}2.3909 & 3.1227\end{bmatrix},\qquad
+  \lambda(A_1-B_1K_1)=0.89783,\ 0.76599.
+\end{equation}
+Compare with the PD gains $[2.25\ \ 2.70]$. Use this design wherever LQR is
+compared with PD, and the reference design to show what tuning alone changes.
 
 \subsection{Design procedure}
 \begin{enumerate}[label=\arabic*.]
@@ -83,9 +102,9 @@ procedure.
     the largest element change is below a tolerance. Compare with the toolbox.
   \item Implement the controller step: form $\vb e$, return $-K\vb e$. The gain
     is computed once per configuration, outside the loop.
-  \item Compare LQR and PD on the same small step (unsaturated) and the same
-    large step (saturated). Explain the similarities before looking for
-    differences in live matches.
+  \item Find your own matched-effort scale by bisection on $R$.
+  \item Run L-1 to L-7 for both designs, making the predictions of
+    \cref{sec:predictions} first. Compute the margins.
 \end{enumerate}
 
 \begin{testtable}{LQR tests. Reference design: $Q_1=\diag(1,1)$, $R_1=1.5625$, $h=0.1$.}{tab:lqrtests}
@@ -96,7 +115,9 @@ LQR-04 & Closed-loop eigenvalues & $0.92678\pm0.04541j$ (each three times in 3D)
 LQR-05 & Riccati iteration from $P=Q$, stop at max change $<10^{-10}$ & Agrees with LQR-01; about 170 iterations\\
 LQR-06 & $\vb e=\vb 0$ & $\vb u=\vb 0$\\
 LQR-07 & $\vb e=(-1,0,0,0,0,0)$ (agent 1 LU short of reference on $x$) & $\vb u=(0.74231,0,0)$\\
-LQR-08 & $P$ symmetric and positive definite & $\lVert P-P\T\rVert$ at round-off; \texttt{chol} succeeds\\
+LQR-08 & Phase margin; delay margin; upper gain limit & $66.7^\circ$; $7.71$ ticks; $14.0$\\
+LQR-09 & Matched design: L-1 effort & $J_u=0.0437$, equal to PD within 1\%\\
+LQR-10 & $P$ symmetric and positive definite & $\lVert P-P\T\rVert$ at round-off; \texttt{chol} succeeds\\
 \end{testtable}
 
 \subsection{Pitfalls}
@@ -114,12 +135,13 @@ LQR-08 & $P$ symmetric and positive definite & $\lVert P-P\T\rVert$ at round-off
 \begin{enumerate}[label=\thesection.\arabic*]
   \item Compare $K_1$ with the PD gains $K_P=\omega_n^2$, $K_D=2\zeta\omega_n$.
     What $\omega_n$ and $\zeta$ does the reference LQR design correspond to?
-    Which controller is more aggressive, and what do you expect that to mean
-    for tag rate?
+    Which is more aggressive? Which has the larger $\tau_\ell$, and what does
+    that predict for L-7?
   \item Scale $Q_1$ by 10 with $R_1$ fixed. Predict the direction of change of
     each gain and the closed-loop poles, then check.
   \item Set the velocity weight to zero. Is $(A_1,Q_1^{1/2})$ still detectable?
     Does the DARE still have a stabilizing solution?
-  \item Explain why the LQR guarantee does not cover a match in which the
-    acceleration cap is active for most of the approach.
+  \item A common statement is that LQR guarantees at least $60^\circ$ of phase margin
+    and unlimited upper gain margin. That result is for continuous time. Compare
+    it with LQR-08 and explain the difference.
 \end{enumerate}

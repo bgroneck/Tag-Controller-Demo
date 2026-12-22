@@ -1,0 +1,65 @@
+\section{Future Work}\label{sec:future}
+
+\subsection*{Summary}
+The most valuable additions remove the two simplifications that hide the most:
+perfect measurements and an easy plant. \Cref{tab:future} lists the options in
+the recommended order. Start one only after the lab regenerates from a clean run,
+and treat each as a new experiment with its own question and tests.
+
+\begin{table}[htbp]\centering\small
+\caption{Future work in recommended order. Effort is a rough planning estimate
+relative to the milestones in this guide.}\label{tab:future}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.25\linewidth}Xl@{}}
+\toprule
+ & Topic & What it teaches & Effort\\
+\midrule
+1 & Noisy measurements and a Kalman filter & Estimation; what happens when a controller is fed an estimate & Like M3\\
+2 & Integral action for LQR and MPC & Removing the L-4 offset from the optimal methods & Small\\
+3 & Inverted pendulum on a cart & Unstable, coupled, nonlinear plant; linearization & Like M1 to M4\\
+4 & Planar quadrotor & Underactuation; inner and outer loops & Larger\\
+5 & Opponent prediction & Guidance, preview, and the start of game theory & Small to large\\
+6 & Gain scheduling, fuzzy rules, $H_\infty$ & Adapting gains; designing for worst-case uncertainty & Varies\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Estimation}
+Add an observation step between the state and the controller that returns a noisy
+position and no velocity. PD then needs a velocity estimate, which makes the
+problem concrete at once. Compare a filtered difference with a Kalman filter
+built from the same $A$ and $B$. LQR driven by a Kalman filter is known as LQG.
+Repeat the margin calculation: LQG does not inherit the margins of LQR.
+
+\subsection{Integral action for LQR and MPC}
+Augment the LQR state with the accumulated position error, or estimate the
+disturbance and subtract its effect. The second approach extends naturally to
+MPC. Both should reduce the L-4 offset to zero. Check what they do to L-1, given
+the result about overshoot in \cref{sec:pid}.
+
+\subsection{A harder plant}
+On the present plant LQR reduces to PD gains (\cref{sec:plantlimits}). An inverted
+pendulum on a cart does not: one input must control two coupled motions, one of
+them unstable. The lab structure carries over. The new work is deriving the
+nonlinear model, linearizing it about the upright position, discretizing it, and
+finding how far from upright the linear design still works. A planar quadrotor is
+the natural step after that, because it must tilt in order to move sideways.
+
+\subsection{Opponent prediction}
+\begin{itemize}
+  \item \textbf{Constant velocity.} Send \eqref{eq:cvpreview} as the reference.
+    The QP keeps its form and the interface already supports it.
+  \item \textbf{Known policy.} Predict the runner with its own waypoint rule. The
+    runner reacts to the chaser's plan and its rule contains a clip and a
+    normalized direction, so the problem is generally no longer a QP. The
+    controller also has inside knowledge, which must be stated.
+  \item \textbf{Both agents optimize.} A pursuit--evasion game, and a subject of
+    its own.
+\end{itemize}
+
+\subsection{Other design methods}
+\textbf{Gain scheduling or fuzzy rules} change gains with operating condition, for
+example softer gains far from the target and more damping close to it. A small
+rule set is easy to write by hand and fits the existing controller interface.
+\textbf{$H_\infty$ control} designs against a specified set of model errors.
+Attempt it only after L-5 and L-6 have made the need for robustness concrete; it
+requires more theory than anything in this guide.
