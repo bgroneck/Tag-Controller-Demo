@@ -1,0 +1,114 @@
+\section{Software Architecture}\label{sec:arch}
+
+\subsection{Structure}
+The simulation is a set of small functions with explicit inputs and outputs,
+connected by a loop that owns time. \Cref{fig:arch} shows one tick. The lab and
+the tag demo use the same controller and world functions. Only the source of the
+reference differs: a function of time in the lab, a role policy in the game.
+Nothing is shared through global variables.
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[
+  blk/.style={draw,rounded corners=1pt,minimum height=11mm,text width=27mm,
+    align=center,font=\small,fill=black!3},
+  des/.style={blk,dashed,fill=none},
+  lbl/.style={font=\scriptsize,fill=white,inner sep=1pt},
+  >={Stealth[length=2mm]}]
+\node[blk] (ref)  at (0,0) {Reference\\(test or policy)};
+\node[blk] (ctl)  at (4.4,0) {Controller step\\(own memory)};
+\node[blk] (dly)  at (8.8,0) {Delay buffer\\($n_d$ ticks)};
+\node[blk] (wld)  at (13.0,0) {World step\\(\cref{sec:worldupdate})};
+\node[blk] (log)  at (8.8,-2.3) {Logger};
+\node[des] (mod)  at (4.4,2.2) {\texttt{cfg.model}\\design, once};
+\node[des] (plt)  at (13.0,2.2) {\texttt{cfg.plant}\\true plant};
+\draw[->] (ref) -- node[lbl,above]{$\vb x_r$} (ctl);
+\draw[->] (ctl) -- node[lbl,above]{$\vb u$} (dly);
+\draw[->] (dly) -- (wld);
+\draw[->,dashed] (mod) -- (ctl);
+\draw[->,dashed] (plt) -- (wld);
+\draw[->] (wld.south) |- node[lbl,pos=0.75,above]{$\vb x^{+}$, flags} (log.east);
+\draw[->] (log.west) -| node[lbl,pos=0.25,above]{next tick: $\vb x$} (ctl.south);
+\end{tikzpicture}
+\caption{Data flow for one agent and one tick. The controller is designed from
+\texttt{cfg.model} and never sees \texttt{cfg.plant}.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Three interface decisions}\label{sec:interfaces}
+\paragraph{One call for every controller.} PD, PID, LQR, and MPC share the
+signature
+\begin{center}\texttt{[u, mem, diag] = controller\_step(ctrl, x, xref, opp, mem)}\end{center}
+so the loop does not need to know which one it is running.
+
+\paragraph{The reference may contain the future.} \texttt{xref} is $2n\times M$.
+Column~1 is the reference now, at $t_k$; column $j+1$ is the reference at
+$t_{k+j}$. PD, PID, and LQR read column~1 only. MPC reads columns
+$2,\dots,N+1$, and if fewer are supplied it repeats the last one. A held
+reference is therefore just $M=1$, and the baseline needs nothing extra.
+\texttt{opp} is optional data about the opponent. It is empty (\texttt{[]})
+throughout this guide and exists so that later work can add prediction without
+changing every call.
+
+\paragraph{Truth and model are separate.} \texttt{cfg.plant} holds $b$, $\vb d$,
+and $n_d$ for the simulated truth. \texttt{cfg.model} holds what the designer
+believes. They agree by default. Robustness tests change only
+\texttt{cfg.plant}. The structure \texttt{ctrl} is built once from
+\texttt{cfg.model} and carries everything the controller needs, including the
+limits, so \texttt{controller\_step} has no access to the configuration.
+
+\subsection{Component responsibilities}
+\Cref{sec:build} turns these roles into exact files, functions, and structure fields.
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
+  \item[Configuration] World parameters, true plant, controller model, controller
+    settings, and scenario identifier. Validated once.
+  \item[Controller design] Turns settings and \texttt{cfg.model} into
+    \texttt{ctrl}: gains for PD, PID, and LQR; $F$, $G$, $H$, and constraint
+    matrices for MPC.
+  \item[Controller step] Returns the request, updated memory, and diagnostics.
+    PID memory holds the accumulator. MPC memory may hold the previous solution.
+    PD and LQR have none.
+  \item[World step] Advances one agent and returns the new state, applied
+    command, realized acceleration, cap flags, and wall flags.
+  \item[Lab runner] Owns time for one agent. Holds the delay buffer.
+  \item[Match runner] Owns time for two agents, and applies the policies and
+    event rules of \cref{sec:tag}. Written in milestone M6, not before.
+  \item[Analysis] Computes metrics and figures from saved logs. Never calls a
+    controller.
+\end{description}
+
+\subsection{Data conventions}\label{sec:dataconv}
+\begin{itemize}
+  \item Commands apply over intervals; states are sampled at instants. With $K$
+    applied commands the log holds $K+1$ states. Command $k$ acts on
+    $[t_k,t_{k+1})$ and is plotted with \texttt{stairs}.
+  \item Controller memory belongs to one agent in one run. Reinitialize it, and
+    the delay buffer, at the start of every run.
+  \item Obtain $n$ from the size of the state, not from a constant.
+\end{itemize}
+
+\subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{controller\_settings.m} (\cref{file:controller-settings}); \texttt{controller\_design.m} (\cref{file:controller-design}); \texttt{controller\_init.m} (\cref{file:controller-init}); \texttt{controller\_step.m} (\cref{file:controller-step}); \texttt{run\_lab.m} (\cref{file:run-lab}); \texttt{test\_integration.m} (\cref{file:test-integration}).\par}
+
+\begin{enumerate}[label=\arabic*.]
+  \item On paper, write the inputs, outputs, and dimensions of every function
+    in \cref{fig:arch}, with one expected numerical result for each.
+  \item Implement the lab runner with a trivial controller that always returns
+    $\vb u=\vb 0$. Inspect one logged tick by hand.
+  \item Pass I-01 to I-05. Then begin PD.
+\end{enumerate}
+
+\begin{testtable}{Integration tests.}{tab:archtests}
+I-01 & Run the same lab test twice in one session & Identical logs; confirms memory and buffer are reset\\
+I-02 & Zero-command controller, 300 ticks, $n=1,2,3$ & 301 states, 300 commands, all finite and inside the arena; no change to the code between values of $n$\\
+I-03 & Change \texttt{cfg.plant.b} from 1 to 0.7 and rebuild \texttt{ctrl} & \texttt{ctrl} is unchanged\\
+I-04 & Pass \texttt{xref} with 1 column and with 21 different columns to PD & Identical command\\
+I-05 & Start at $p=0$, $v=0.5$, zero command, ten ticks through the runner & $p=0.5$; agrees with W-02\\
+\end{testtable}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Why must the controller return its updated memory rather than modify a
+    shared variable? Describe a bug that I-01 would catch.
+  \item Suppose the controller were given the whole configuration. Describe how
+    L-5 could pass for the wrong reason.
+\end{enumerate}

@@ -2,47 +2,70 @@
 
 MPC solves, at every tick, a finite-horizon version of the LQR problem with the
 limits written in as constraints, applies the first command of the solution,
-and repeats from the next measured state. In this study its distinguishing
-feature is that it \emph{knows about} the acceleration and velocity caps,
-whereas PID and LQR only discover them through the plant.
+and repeats from the next measured state. Two things distinguish it here: it
+\emph{knows about} the caps, and it can use a reference that is known in advance.
+
+\example{An attentive driver looks down the road, plans the next several seconds
+knowing what the brakes can do, acts on the first moment of that plan, and then
+looks again. A driver who does not know the brakes are weak finds out only when
+the pedal reaches the floor.}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>={Stealth[length=2mm]},font=\small]
+\draw[black!45] (-1,-0.45) -- (9.4,-0.45);
+\foreach \x in {-0.8,-0.25} \draw[seeker!45,line width=0.8pt] (\x,-0.32) rectangle (\x+0.12,0.32);
+\flyer{0.9}{0}
+\draw[seeker,densely dotted,line width=1.2pt] (1.3,0) -- (7.6,0);
+\foreach \x in {2.3,3.5,4.6,5.6,6.4,7.0,7.4,7.6} \fill[seeker] (\x,0) circle (1.7pt);
+\draw[dashed,black!55,thick] (7.35,-0.35) rectangle (8.05,0.35);
+\node[above] at (7.7,0.4) {target};
+\node[above] at (0.9,0.4) {now, $\vb x_0$};
+\draw[<->,black!60] (0.9,1.05) -- node[above]{planned motion, $N$ steps; only the first command is applied} (7.7,1.05);
+\node[below] at (2.3,-0.5) {$\vb x_1$}; \node[below] at (3.5,-0.5) {$\vb x_2$}; \node[below] at (7.6,-0.5) {$\vb x_N$};
+\end{tikzpicture}
+\caption{MPC plans the whole approach at every tick. The predicted positions
+(dots) crowd together where the plan brakes.}\label{fig:mpcplan}
+\end{figure}
 
 \subsection{Prediction}
-Work in the error coordinates of \cref{sec:lqr}: $\vb e_0=\vb x_0-\vb x_r$, with
-the reference held fixed over the horizon. Expanding \eqref{eq:errdyn},
+Expanding the plant model $\vb x_{k+1}=A\vb x_k+B\vb u_k$ from the measured
+state $\vb x_0$,
 \begin{align*}
-  \vb e_1 &= A\vb e_0 + B\vb u_0,\\
-  \vb e_2 &= A^2\vb e_0 + AB\vb u_0 + B\vb u_1,\\
+  \vb x_1 &= A\vb x_0 + B\vb u_0,\\
+  \vb x_2 &= A^2\vb x_0 + AB\vb u_0 + B\vb u_1,\\
   &\;\;\vdots\\
-  \vb e_N &= A^N\vb e_0 + A^{N-1}B\vb u_0 + \dots + B\vb u_{N-1}.
+  \vb x_N &= A^N\vb x_0 + A^{N-1}B\vb u_0 + \dots + B\vb u_{N-1}.
 \end{align*}
-Stacking $E=[\vb e_1;\dots;\vb e_N]\in\R^{6N}$ and
-$U=[\vb u_0;\dots;\vb u_{N-1}]\in\R^{3N}$ gives the condensed prediction
+Stacking $X=[\vb x_1;\dots;\vb x_N]\in\R^{2nN}$ and
+$U=[\vb u_0;\dots;\vb u_{N-1}]\in\R^{nN}$ gives the condensed prediction
 \begin{equation}
-  E = F\vb e_0 + GU,\qquad
+  X = F\vb x_0 + GU,\qquad
   F=\begin{bmatrix}A\\A^2\\\vdots\\A^N\end{bmatrix},\qquad
   G=\begin{bmatrix}B&0&\cdots&0\\AB&B&\cdots&0\\\vdots&&\ddots&\vdots\\A^{N-1}B&A^{N-2}B&\cdots&B\end{bmatrix}.
   \label{eq:pred}
 \end{equation}
-$F$ is $6N\times6$ and $G$ is $6N\times3N$, block lower triangular, with block
-$(i,j)=A^{i-j}B$ for $j\le i$ (counting from 1). Because the reference is an
-equilibrium, this is identical to predicting the state, $X=F\vb x_0+GU$, and
-subtracting the stacked reference.
+$F$ is $2nN\times2n$ and $G$ is $2nN\times nN$, block lower triangular, with
+block $(i,j)=A^{i-j}B$ for $j\le i$ (counting from 1).
 
-\subsection{Cost and quadratic program}
+Stack the references for the same instants in
+$X_r=[\vb x_{r,1};\dots;\vb x_{r,N}]$. For a held reference every block is the
+same vector. Revision~3 worked in error coordinates, which assumes a held
+reference with zero velocity. Working with $X$ and $X_r$ gives the same answer
+in that case and stays correct when the reference moves.
+
+\subsection{Cost and quadratic program}\label{sec:mpccost}
 Weight the predicted errors at steps $1,\dots,N-1$ by $Q$, the terminal error by
-$P_f$, and each input by $R$:
+$P_f$, and each input by $R$. With $\bar Q=\diag(Q,\dots,Q,P_f)$ and
+$\bar R=I_N\otimes R$,
 \begin{equation}
-  J(U) = \sum_{k=1}^{N-1}\vb e_k\T Q\vb e_k + \vb e_N\T P_f\vb e_N
-       + \sum_{k=0}^{N-1}\vb u_k\T R\vb u_k
-       = (F\vb e_0+GU)\T\bar Q(F\vb e_0+GU) + U\T\bar RU,
+  J(U) = (F\vb x_0+GU-X_r)\T\bar Q\,(F\vb x_0+GU-X_r) + U\T\bar RU .
 \end{equation}
-with $\bar Q=\diag(Q,\dots,Q,P_f)$ and $\bar R=I_N\otimes R$. The term
-$\vb e_0\T Q\vb e_0$ is omitted because it does not depend on $U$. Expanding and
-dropping constants gives the standard QP form used by \texttt{quadprog},
+Expanding and dropping terms that do not depend on $U$ gives the form used by
+\texttt{quadprog},
 \begin{equation}
   \min_U\ \tfrac12U\T HU + \vb f\T U,\qquad
   H = 2\left(G\T\bar QG + \bar R\right),\qquad
-  \vb f = 2G\T\bar QF\vb e_0. \label{eq:qp}
+  \vb f = 2G\T\bar Q\,(F\vb x_0-X_r). \label{eq:qp}
 \end{equation}
 The factor of 2 appears because \texttt{quadprog} minimizes
 $\tfrac12U\T HU+\vb f\T U$. $H$ depends only on the model, weights, and horizon,
@@ -50,47 +73,63 @@ so it is computed once. Only $\vb f$ changes each tick. $H\succ0$ because
 $\bar R\succ0$, so the problem is strictly convex and has a unique minimizer.
 Symmetrize $H$ once after forming it, $(H+H\T)/2$, to remove round-off asymmetry.
 
-The controller applies only the first three entries of the solution, $\vb u_0$,
-then discards the rest and solves again at the next tick from the new
-snapshot.
+The controller applies only the first $n$ entries of the solution, $\vb u_0$,
+discards the rest, and solves again at the next tick.
 
 \subsection{Constraints}
 \paragraph{Acceleration.} Per-component caps on every input are simple bounds:
 \begin{equation}
   -a_{\max}\mathbf 1 \le U \le a_{\max}\mathbf 1 .
 \end{equation}
-\paragraph{Velocity.} Let $S_v = I_N\otimes[\,0_{3\times3}\ \ I_3\,]$ select the
-velocity components of every predicted state. Since $\vb v_r=\vb 0$, the
-velocity part of $\vb e_k$ is the velocity itself, and the caps become
+\paragraph{Velocity.} Let $S_v = I_N\otimes[\,0_{n\times n}\ \ I_n\,]$ select the
+velocity components of every predicted state. The caps become
 \begin{equation}
   \begin{bmatrix} S_vG\\ -S_vG\end{bmatrix}U \le
-  \begin{bmatrix} v_{\max}\mathbf 1 - S_vF\vb e_0\\ v_{\max}\mathbf 1 + S_vF\vb e_0\end{bmatrix}.
+  \begin{bmatrix} v_{\max}\mathbf 1 - S_vF\vb x_0\\ v_{\max}\mathbf 1 + S_vF\vb x_0\end{bmatrix}.
   \label{eq:vcon}
 \end{equation}
-The left-hand matrix is fixed; only the right-hand side changes each tick.
+The left-hand matrix is fixed; only the right-hand side changes each tick. The
+constraint is on the vehicle's actual velocity, so it uses $\vb x_0$ and never
+the reference.
 
 \paragraph{Feasibility.} $U=\vb 0$ satisfies the acceleration bounds, and with
 zero input the predicted velocity stays at $\vb v_0$, which the world already
-holds within $\pm v_{\max}$. The QP with acceleration and velocity constraints
-is therefore always feasible. A solver failure in this configuration indicates a
-numerical or coding problem, not an impossible request, and should be
-investigated rather than absorbed by the fallback.
+holds within $\pm v_{\max}$. The QP is therefore always feasible. A solver
+failure indicates a numerical or coding problem, not an impossible request, and
+should be investigated rather than absorbed by the fallback. Constraining
+predicted \emph{positions} to the arena would remove this guarantee, because an
+agent moving quickly toward a nearby wall may be unable to stop. Leave position
+constraints out of the baseline.
 
-\paragraph{Position (optional experiment).} The world enforces the walls in
-every configuration. You may additionally constrain predicted positions to the
-arena. Near a wall with outward velocity, the braking authority within the
-horizon may be insufficient and the problem becomes infeasible. A soft
-constraint with a penalized slack variable avoids this but changes the
-problem; log every slack violation. Treat runs with and without predicted
-position constraints as separate configurations.
-
-\subsection{Terminal weight and the equivalence test}
+\subsection{Terminal weight and the equivalence test}\label{sec:terminal}
 If $P_f$ is set to the LQR Riccati solution $P$ and no constraint is active, the
 finite-horizon problem has the same optimal first move as infinite-horizon LQR,
-for any $N\ge1$. This follows from the Bellman equation: $\vb e_N\T P\vb e_N$ is
+for any $N\ge1$. This follows from the Bellman equation: the terminal term is
 exactly the optimal cost of continuing from step $N$ with LQR. The test ties
 together the prediction matrices, the cost, the factor of 2, the sign of the
 error, and the indexing of $U$, and is the single most valuable MPC check.
+
+\subsection{Preview}\label{sec:preview}
+When the future reference is known, put its values in $X_r$. The controller can
+then begin to turn or brake before the reference changes. For a target assumed
+to keep its present velocity, step $j$ of the reference is
+\begin{equation}
+  \vb x_{r,j} = \begin{bmatrix}\vb p_r+jh\,\vb v_r\\ \vb v_r\end{bmatrix}
+  = A^j\vb x_{r,0}. \label{eq:cvpreview}
+\end{equation}
+This reference satisfies the condition of \cref{sec:lqr}, so with $P_f=P$ and no
+active constraint the first move equals the LQR command
+$-K(\vb x_0-\vb x_{r,0})$ for every $N$ (MPC-10).
+
+\caution{A held position combined with a nonzero reference velocity is
+contradictory: it asks the vehicle to stay at a point while moving. LQR never
+notices because it looks only at the present. MPC does, and its command changes
+with $N$. Either set the reference velocity to zero or supply
+\eqref{eq:cvpreview}.}
+
+Preview is extra information. When a previewing MPC beats LQR, part of the credit
+belongs to the information and part to the method; say which comparison is being
+made.
 
 \subsection{Horizon}
 The braking time from $v_{\max}$ at $a_{\max}$ is $v_{\max}/a_{\max}=1.25$~TU,
@@ -98,7 +137,7 @@ or about 13 ticks. A horizon much shorter than this cannot ``see'' the
 consequence of arriving fast. Comparing $N=10$ and $N=20$ (1~TU and 2~TU)
 brackets the braking time; hold $h$ fixed when comparing horizons.
 
-\subsection{Failure handling and timing}
+\subsection{Failure handling and timing}\label{sec:mpcfail}
 Check \texttt{quadprog}'s exit flag on every solve. Accept a solution only if
 the exit flag indicates convergence, all entries are finite, and constraint
 residuals are below a stated tolerance. Otherwise apply a bounded braking
@@ -111,9 +150,11 @@ Warm starting from the shifted previous solution is possible with some
 relying on it.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{prediction\_matrices.m} (\cref{file:prediction-matrices}); \texttt{design\_mpc.m} (\cref{file:design-mpc}); \texttt{step\_mpc.m} (\cref{file:step-mpc}); \texttt{test\_mpc.m} (\cref{file:test-mpc}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Write a function that builds $F$ and $G$ for given $A$, $B$, $N$. Test it
-    on one axis by hand (MPC-01, MPC-02) before using it in 3D.
+    on one axis by hand (MPC-01, MPC-02) before using more axes.
   \item Build $\bar Q$, $\bar R$, $H$. Check symmetry, positive definiteness,
     and condition number.
   \item Solve the unconstrained problem with a linear solve,
@@ -124,28 +165,33 @@ relying on it.
     After each addition, check residuals on the reconstructed predicted
     trajectory.
   \item Add the fallback and inject a failure to test it.
+  \item Run L-1 to L-7 with the matched LQR weights, then L-8 with $N=5$, $10$,
+    and $20$. Compare every result with LQR.
+  \item Add preview. Pass MPC-10, then repeat L-3 and L-7 with it.
   \item Measure solve time for $N=10$ and $N=20$.
 \end{enumerate}
 
 \begin{testtable}{MPC tests. One-axis values use $h=0.1$; reference weights as in \cref{tab:lqrtests} with $P_f=P$.}{tab:mpctests}
 MPC-01 & One axis, $N=2$, $\vb x_0=(0.4,0.2)$, $U=(0.5,-0.3)$ & $\vb x_1=(0.425,0.25)$, $\vb x_2=(0.447,0.22)$; agrees with two world steps (caps inactive)\\
 MPC-02 & One axis, $N=3$: $G$ & Columns $(0.01,0.1,0.02,0.1,0.03,0.1)$, $(0,0,0.01,0.1,0.02,0.1)$, $(0,0,0,0,0.01,0.1)$\\
-MPC-03 & 3D dimensions & $F$: $6N\times6$; $G$: $6N\times3N$; $H$: $3N\times3N$\\
+MPC-03 & Dimensions for $n$ axes & $F$: $2nN\times2n$; $G$: $2nN\times nN$; $H$: $nN\times nN$\\
 MPC-04 & $\operatorname{cond}(H)$, one axis & $N=5$: $2.05$; $N=20$: $11.9$\\
-MPC-05 & Unconstrained, $\vb e_0=(-1,0)$ per axis, $N=1,5,20$ & $u_0=0.74231$ for every $N$; equals LQR-07\\
-MPC-06 & $\vb e_0=\vb 0$ & $U=\vb 0$\\
+MPC-05 & Unconstrained, held reference, $\vb x_0-\vb x_r=(-1,0)$, $N=1,5,20$ & $u_0=0.74231$ for every $N$; equals LQR-07\\
+MPC-06 & $\vb x_0=\vb x_r$, held & $U=\vb 0$\\
 MPC-07 & Acceleration bounds active & $|\vb u_0|\le a_{\max}$ within solver tolerance\\
-MPC-08 & Velocity constraints active & All predicted $|v|\le v_{\max}$ within tolerance; world velocity flag never set away from walls\\
-MPC-09 & Injected solver failure & Fallback applied and logged; match continues\\
+MPC-08 & Velocity constraints active & All predicted $|v|\le v_{\max}$ within tolerance; nominal plant: world velocity flag never set beyond round-off\\
+MPC-09 & Injected solver failure & Fallback applied and logged; run continues\\
+MPC-10 & Unconstrained, one axis, $\vb x_0=(0.1,0.2)$, $\vb x_{r,0}=(0.3,0.4)$ with preview \eqref{eq:cvpreview}, $N=1,5,20$ & $u_0=0.42649$ for every $N$; equals LQR\\
+MPC-11 & Same, but position held at $0.3$ (the contradictory reference) & $u_0=0.39680$, $0.28197$, $-0.01505$ for $N=1,5,20$\\
 \end{testtable}
 
 \subsection{Pitfalls}
 \begin{itemize}
   \item Forgetting the factor of 2 in $H$ and $\vb f$ consistently does not
     change the minimizer; forgetting it in one of them does. MPC-05 catches it.
-  \item Building $\vb f$ from $\vb x_0$ instead of $\vb e_0$ (or vice versa)
-    without subtracting the stacked reference makes the controller regulate to
-    the origin.
+  \item Leaving $X_r$ out of $\vb f$ makes the controller regulate to the origin.
+    Shifting it by one tick makes preview act a tick early or late: the first
+    block of $X_r$ is the reference at $t_{k+1}$, not $t_k$.
   \item Off-by-one indexing in $G$ produces predictions that are wrong by
     exactly one tick, which can look plausible in plots. MPC-01 catches it.
   \item Rebuilding $F$, $G$, and $H$ inside the loop is correct but slow and
@@ -159,8 +205,7 @@ MPC-09 & Injected solver failure & Fallback applied and logged; match continues\
     would break it, and in what situation?
   \item With $P_f=Q$ instead of $P$, does MPC-05 still hold? How does the
     discrepancy depend on $N$? Check numerically.
-  \item Why does MPC-08 predict that the world velocity cap will never act for
-    the MPC chaser away from walls? Under what condition could it still act?
+  \item Why does MPC-08 require the nominal plant? What happens at $b=1.3$?
   \item Explain why the condition number of $H$ grows with $N$ and what that
     implies for solver tolerances.
 \end{enumerate}

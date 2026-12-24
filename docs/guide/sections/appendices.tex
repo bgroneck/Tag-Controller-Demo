@@ -58,46 +58,144 @@ Hence the roots stay inside the unit circle for $0<K_I<K_PK_D$ and a complex
 pair leaves at $K_I=K_PK_D$, independent of $h$. The values in PID-03 confirm
 this numerically.
 
-\section{Suggested Interfaces}\label{app:interfaces}
+\clearpage
+\section{Reference Results}\label{app:reference}
 
-The signatures below fix inputs and outputs only. Names are suggestions; the
-point is that each function has one responsibility and documented dimensions.
-Bodies are intentionally omitted.
+\caution{This appendix gives away the answers to the lab. Record your own
+predictions and results first.}
 
-\begin{lstlisting}
-% Configuration
-cfg = default_config()                 % struct of all parameters (baseline table)
-validate_config(cfg)                   % errors on wrong size, sign, or range
+\subsection{How these were produced}
+The values come from an independent Python implementation, not from MATLAB. The
+lab values were then reproduced by a second, private trial written in GNU Octave
+to the file specification of \cref{sec:build}. They use the baseline of \cref{tab:params}, PD gains
+$[2.25\ \ 2.70]$, PID with $K_I=0.5$, the reference and matched LQR designs of
+\cref{sec:lqr}, and MPC with $N=20$, $P_f=P$, and the matched weights. Small
+differences in the last digit are possible with another QP solver.
 
-% Model (shared by LQR and MPC)
-[A, B] = plant_matrices(h)             % A: 6x6, B: 6x3 (three-axis model)
+\subsection{Lab}
+\begin{table}[htbp]\centering\small
+\caption{Reference lab results. OS is overshoot in percent, $t_s$ the 2\%
+settling time in TU.}\label{tab:refresults}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Test & Metric & PD & PID & LQR ref. & LQR matched & MPC matched\\
+\midrule
+-- & Phase margin (deg) & 66.4 & 66.0 & 66.7 & 68.1 & as LQR\\
+-- & Delay margin (ticks) & 3.96 & 4.01 & 7.71 & 3.56 & as LQR\\
+L-1 & OS; $t_s$ & 0.0; 3.4 & 18.9; 11.6 & 0.8; 4.5 & 0.0; 4.1 & 0.0; 4.1\\
+L-1 & $J_u$ & 0.0436 & 0.0469 & 0.0085 & 0.0437 & 0.0437\\
+L-2 & OS; $t_s$ & 0.0; 5.6 & 4.4; 10.6 & 0.6; 5.9 & 0.0; 6.1 & 0.0; 6.1\\
+L-2 & $J_u$ & 2.46 & 2.40 & 1.57 & 2.36 & 1.17\\
+L-3 & OS (LU); $t_s$ after switch & 0.00; 5.9 & 0.17; 10.7 & 0.02; 6.1 & 0.00; 6.3 & 0.00; 6.3\\
+L-4 & Final offset (LU) & 0.0444 & 0.0000 & 0.1347 & 0.0418 & 0.0418\\
+L-5 & OS in L-1, $b=0.7$ / $1.3$ & 1.7 / 0.0 & 23.8 / 17.1 & 4.9 / 0.0 & 0.2 / 0.0 & 0.2 / 0.0\\
+L-6 & Settles at $n_d=1$ / 3 / 5 & y / y / no & y / y / no & y / y / y & y / y / no & y / y / no\\
+L-7 & Final lag (LU) & 0.480 & 0.001 & 0.749 & 0.522 & 0.522\\
+\bottomrule
+\end{tabular}
+\end{table}
 
-% Role policies (no memory)
-[xrC, xrR] = role_policies(X, cfg)     % X: 6x2 [chaser runner]; xr*: 6x1
+``Settles'' in L-6 refers to the small step within 40~TU. The loops that do not
+settle oscillate at a bounded amplitude, because the caps limit them.
 
-% Controller step (common interface for PD, PID, LQR, MPC)
-[u, mem, diag] = controller_step(ctrl, x, xr, mem, cfg)
-%   ctrl : struct with .type and precomputed parameters (gains, K, H, ...)
-%   x    : 6x1 agent state;  xr : 6x1 reference
-%   mem  : controller memory (PID accumulator, MPC previous solution)
-%   u    : 3x1 requested acceleration
-%   diag : struct for logging (P/I/D terms, solver status, solve time)
-mem = controller_init(ctrl)            % fresh memory at match start
+\paragraph{Reading the table.}
+\begin{itemize}
+  \item The LQR and MPC position results are identical in L-1 to L-7. In L-2 the
+    MPC reaches them with half the effort, because LQR keeps requesting
+    acceleration against the velocity cap and MPC knows that it is useless.
+  \item The PID overshoot in L-1 is the integral effect derived in
+    \cref{sec:pid}. Windup is separate and appears in L-2: without anti-windup
+    the overshoot rises from $4.4\%$ to $46.3\%$ (\cref{fig:windup}). In L-3
+    anti-windup makes almost no difference.
+  \item Tuning matters as much as method. The two LQR columns differ from each
+    other more than matched LQR differs from PD.
+\end{itemize}
 
-% World
-[Xn, eff] = world_step(X, U, cfg)      % U: 3x2 requests; eff: effective
-                                       % accel, cap flags, wall resets
-[status, done] = check_events(Xn, k, cfg)
+\begin{figure}[htbp]\centering
+\includegraphics{fig_windup}
+\caption{L-2 with $K_P=2.25$, $K_D=2.70$: PD, and PID with $K_I=0.5$ with and
+without anti-windup. Dashed horizontal lines are the caps.}\label{fig:windup}
+\end{figure}
 
-% Match and benchmark
-log     = run_match(cfg, ctrlC, ctrlR, scenario)
-results = run_benchmark(cfg, ctrlSet, suite)
-T       = summarize_results(results)   % metrics as defined in Sec. 10
+\paragraph{Where MPC separates from LQR.} L-8 uses weights that ask for hard, late
+braking, with $K_1=[10.823\ \ 4.143]$ and $\tau_\ell=0.38$~TU. At $v_{\max}$ the
+law starts braking $0.38$~LU from the target, inside the $0.625$~LU stopping
+distance, so clipped LQR must overshoot. MPC foresees the limit and brakes
+earlier (\cref{fig:aggressive}).
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+L-8 & Overshoot (\%) & $t_s$ (TU) & $J_u$\\
+\midrule
+LQR, clipped & 7.3 & 6.3 & 4.03\\
+MPC, $N=5$ & 5.0 & 6.0 & 1.94\\
+MPC, $N=10$ & 2.3 & 5.5 & 1.72\\
+MPC, $N=20$ & 1.6 & 4.7 & 1.64\\
+\bottomrule
+\end{tabular}
+\end{center}
 
-% MPC building blocks
-[F, G]  = prediction_matrices(A, B, N) % F: 6Nx6, G: 6Nx3N
-\end{lstlisting}
+\begin{figure}[htbp]\centering
+\includegraphics{fig_aggressive}
+\caption{L-8. Both controllers have the same weights. Only the MPC knows the
+caps.}\label{fig:aggressive}
+\end{figure}
 
+\paragraph{Preview.} With the future reference supplied, matched MPC settles L-3
+in $3.1$~TU after the switch instead of $6.3$. In L-7 its lag falls from $0.522$
+to $0.072$~LU. The remainder comes from the zero reference velocity; with a
+matching reference velocity of $0.4$ as well, the lag is zero.
+
+\subsection{Tag}\label{app:reftag}
+Each row of \cref{tab:reftag} uses the same 200 starts (separation above 3~LU,
+at rest) against the PD runner of \cref{tab:tagparams}.
+
+\begin{table}[htbp]\centering\small
+\caption{Reference tag results, 200 starts per cell. Effort is the per-tick mean
+of $\lVert\tilde{\vb u}\rVert^2$, averaged over matches. Time is the median over
+tagged matches only.}\label{tab:reftag}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{2D} & \multicolumn{3}{c}{3D}\\
+Chaser & Tags & Time & Effort & Tags & Time & Effort\\
+\midrule
+PD & 200 & 8.7 & 0.72 & 200 & 9.3 & 0.83\\
+PD, $\tau=0.5$ & 200 & 8.1 & 0.79 & 200 & 8.4 & 0.98\\
+PD, $\tau=1.2$ & 200 & 7.9 & 0.84 & 200 & 8.1 & 1.07\\
+PID, $K_I=0.5$ & 61 & 7.6 & 0.53 & 12 & 7.5 & 0.52\\
+LQR reference & 136 & 8.5 & 0.43 & 51 & 8.2 & 0.34\\
+LQR matched & 200 & 9.0 & 0.68 & 200 & 11.4 & 0.74\\
+MPC matched & 200 & 9.0 & 0.23 & 200 & 11.4 & 0.28\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What decides the outcome.} Two escapes were traced in 2D, one with PID and
+one with the reference LQR. In both, the runner was driven toward a corner, the
+chaser overshot, and the runner slipped out along a wall. On the long straight
+legs that followed, the reference LQR trailed by about $1.9$~LU, close to the
+$\tau_\ell v_{\max}=1.87$ predicted by \eqref{eq:lag}, and could not close the gap.
+
+This suggests that the property that matters is overshoot, not aggressiveness.
+\Cref{fig:tagdamping} tests that by sweeping only the damping ratio of a PD
+chaser. For $\omega_n=0.86$, close to the reference LQR, tags rise from 49 of 200
+at $\zeta=0.8$ to 198 of 200 at $\zeta=0.9$. Repeating the sweep with the
+runner's own $\omega_n$ and $\zeta$ changed kept the rise between about 0.8
+and 1.0 at $\omega_n=0.86$. Adding $K_I$ to the PD chaser acts the same way: with
+$K_I=0,\ 0.05,\ 0.1,\ 0.2,\ 0.5$ the L-1 overshoot grows from 0 to $18.9\%$ and
+the 3D tags fall from 200 to 93, 49, 26, and 12.
+
+The lab therefore predicts the game: a small overshoot in L-1 becomes a lost
+match. These results hold for this runner policy, arena, and set of starts. They
+do not show that PID or LQR is poor at pursuit.
+
+\begin{figure}[htbp]\centering
+\includegraphics{fig_tag_damping}
+\caption{Effect of damping alone on the 3D tag result. PD chaser, no lead, 200
+starts per point, same starts throughout.}\label{fig:tagdamping}
+\end{figure}
+
+\clearpage
 \section{Research Notebook Template}\label{app:notebook}
 
 \begin{center}\small

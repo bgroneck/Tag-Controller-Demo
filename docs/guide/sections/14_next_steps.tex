@@ -1,0 +1,56 @@
+\section{Recommended Next Steps}\label{sec:next}
+
+\subsection*{Summary}
+Build the one-axis simulation first and prove it correct with a controller that
+does nothing. Add controllers one at a time in the order PD, PID, LQR, MPC, and
+run each through the lab before starting the next. Compare them, write down what
+was learned, and only then build the tag demo.
+
+\subsection{First session}
+\begin{enumerate}[label=\arabic*.]
+  \item Run \texttt{ver} and record the installed toolboxes. This decides whether
+    M3 and M4 use the toolbox route or the hand-written one
+    (\cref{sec:software}). Neither toolbox is needed before M3.
+  \item Compute W-01 to W-13 by hand. This takes the place of reading
+    \cref{sec:world} a second time.
+  \item Open the project folder in MATLAB, run \texttt{setup\_project}, then
+    \texttt{runtests('tests')}. Every test should be reported as incomplete.
+  \item \raggedright Fill in \texttt{default\_config.m} and \texttt{validate\_config.m}, then
+    \texttt{plant\_matrices.m} and \texttt{world\_step.m} (\cref{sec:filesM1}).
+  \item Fill in \texttt{test\_world.m} and make W-01 to W-12 pass. Then continue
+    with the remaining M1 files in the order of \cref{sec:buildorder}.
+\end{enumerate}
+
+\subsection{Sequence and stopping points}
+Each milestone is a sensible place to stop. The table below says what is finished at each one.
+\begin{table}[H]\centering\small
+\caption{What each milestone establishes, and what is complete if work stops there.}
+\begin{tabularx}{\linewidth}{@{}lX>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\toprule
+ & Key question & If you stop here you have\\
+\midrule
+M1 & Is the simulation right? & A verified plant to reuse in any project\\
+M2 & What do speed, damping, and memory do? & A complete study of classical control on this plant\\
+M3 & Where do good gains come from? & Classical and optimal control compared\\
+M4 & What does knowing the limits buy? & All four laws\\
+M5 & What differs, and why? & The main result of the project\\
+M6 & Did the lab predict the game? & The demonstration and report\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Decisions to make along the way}
+\begin{itemize}
+  \item \textbf{After M2:} keep the suggested PD gains or your own. Whatever is
+    chosen sets the effort level for the matched LQR design.
+  \item \textbf{After M4:} choose $N$ from the L-8 results and measured solve
+    time, rather than by default.
+  \item \textbf{After M5:} decide whether to build the tag demo or go straight to
+    a harder plant. The demo is more fun to show; the harder plant teaches more
+    control.
+\end{itemize}
+
+\note{The milestones keep the numbers M1 to M6 used in the repository, but M5 is
+now the lab comparison and M6 the tag demo, and world tests on tagging moved
+from M1 to M6. The repository README and issues written for Revision~3 should be
+updated to match before M1 is closed.}

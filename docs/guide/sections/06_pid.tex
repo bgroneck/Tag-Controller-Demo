@@ -1,8 +1,7 @@
 \section{PID Control}\label{sec:pid}
 
-PID adds memory to PD by accumulating position error. The question this
-section prepares you to answer is whether that memory helps against a moving
-target, or whether it mainly stores error that must later be unwound.
+PID adds memory to PD by accumulating position error. The memory removes steady
+errors that PD cannot, and it has a price. This section measures both.
 
 \subsection{Theory}
 Per axis, with the accumulator updated by forward Euler,
@@ -13,15 +12,26 @@ Per axis, with the accumulator updated by forward Euler,
 \end{align}
 The command at tick $k$ uses the \emph{stored} accumulator $\vb z_k$; the update
 to $\vb z_{k+1}$ is decided afterward, once it is known which limits acted.
-The accumulator is zero at the start of every match.
+The accumulator is zero at the start of every run.
 
-\paragraph{When integral action helps.} Integral action removes steady-state
-error caused by a constant disturbance or a constant reference velocity. In a
-separate fixture with a constant disturbance acceleration added to the plant,
-PD settles with an offset of $d/K_P$, and PID removes it. Against a runner that
-reverses direction, the accumulated error points the wrong way after each
-reversal and must be unwound, which delays the turn. Both effects should be
-demonstrated, not assumed.
+\paragraph{When integral action helps.} Integral action removes the steady error caused by a constant disturbance (L-4)
+or a constant reference velocity (L-7). PD settles with an offset $d/K_P$ and a
+lag $K_Dc/K_P$; PID drives both to zero.
+
+\paragraph{What it costs.} With no disturbance and no active limit, a step must
+end with $\vb e_p=\vb 0$, $\vb v=\vb 0$, and $\vb u=\vb 0$, so \eqref{eq:pid}
+requires $\vb z=\vb 0$ at the end. The accumulator started at zero, so the sum
+of the error over the whole response is zero. The error begins with one sign and
+must therefore take the other: \emph{for any $K_I>0$, this loop overshoots a
+step}. This is not windup. It happens in L-1, where no cap acts. Smaller $K_I$
+reduces the overshoot but slows the removal of a disturbance.
+
+\example{Cruise control on a long hill. A proportional controller settles a
+little below the set speed, because some error is needed to hold the extra
+throttle. Integral action keeps adding throttle until the error is gone. Now
+suppose the hill is so steep that full throttle is not enough. The integral keeps
+growing although nothing more can be done, and after the crest the car runs well
+past the set speed while that stored error drains away. That is windup.}
 
 \paragraph{Stability of the unsaturated loop.} With the model \eqref{eq:model1},
 the one-axis closed loop with state $[e_p;\,v;\,z]$ has characteristic polynomial
@@ -57,31 +67,31 @@ limit. Per axis $i$:
   \end{cases}
   \label{eq:aw}
 \end{equation}
-``Limited'' means the effective acceleration on that axis differs from the
-request (acceleration or velocity cap), or the agent is on a wall and the
-request points outward. The second condition allows integration that
+``Limited'' means that the controller's own model predicts that a cap will act on
+that axis, $|u_i|>a_{\max}$ or $|v_i+h\tilde u_i|>v_{\max}$, or that the agent is
+on a wall and the request points outward. The second condition allows integration that
 \emph{reduces} the command, so the accumulator can unwind while saturated.
 
-A convenient way to evaluate ``limited'' inside the controller, without waiting
-for the world, is to call the same cap function the world uses
-(\cref{sec:worldupdate}, steps 1--3) on the agent's own state and request, and
-to check $|p_i|=L$ for walls. Test that this prediction agrees with the world's
-flags.
+Evaluate this from the controller's model and limits. Do not compare the request
+with the realized acceleration: when the true plant has a disturbance or a gain
+error, the two always differ, and the accumulator would be frozen in exactly the
+test where it is needed. With the nominal plant the prediction must agree with
+the world's flags.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{step\_pid.m}, sections 3 and 4 (\cref{file:step-pid}); \texttt{predict\_limits.m} (\cref{file:predict-limits}); \texttt{test\_pid.m} (\cref{file:test-pid}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Extend the PD step to \eqref{eq:pid}--\eqref{eq:aw}. Memory holds
     $\vb z$. Log the P, I, and D contributions separately.
   \item Confirm that $K_I=0$ reproduces the PD controller exactly.
-  \item Build a constant-disturbance fixture (one axis, add a constant
-    acceleration $d$ inside the test harness, not the world). Show the PD
-    offset $d/K_P$ and its removal by PID.
-  \item Start the chaser from your PD gains and a small $K_I$, well inside
-    \eqref{eq:pidbound}. Run the large-step and reversal fixtures with and
-    without anti-windup and compare overshoot and recovery time.
-  \item Test a prolonged wall contact followed by an inward waypoint.
-  \item Record the selected gains and anti-windup behavior and freeze them for
-    evaluation.
+  \item Run L-4 with PD and PID. Show the offset and its removal.
+  \item Start from your PD gains and a $K_I$ well inside \eqref{eq:pidbound}. Run
+    L-1 for several values and plot overshoot against $K_I$.
+  \item Run L-2 and L-3 with and without anti-windup. Before looking, predict in
+    which of the two tests anti-windup matters more.
+  \item Run L-5 to L-7 and compute the margins, including the lower gain limit.
+  \item Record the selected gains and freeze them.
 \end{enumerate}
 
 \begin{testtable}{PID tests. $K_P=2.25$, $K_D=2.70$, $h=0.1$ unless stated.}{tab:pidtests}
@@ -92,8 +102,10 @@ PID-04 & Constant disturbance $d$, PD only, settled & Offset $d/K_P$\\
 PID-05 & Same, PID & Offset $\to0$\\
 PID-06 & Request saturated, $e_{p}u>0$ & Accumulator unchanged\\
 PID-07 & Request saturated, $e_{p}u<0$ & Accumulator updated (unwinding allowed)\\
-PID-08 & New match after a match that left $\vb z\ne\vb 0$ & $\vb z=\vb 0$ at $t=0$\\
-PID-09 & Controller's predicted cap flags vs.\ world flags, interior & Identical\\
+PID-08 & New run after a run that left $\vb z\ne\vb 0$ & $\vb z=\vb 0$ at $t=0$\\
+PID-09 & Predicted cap flags vs.\ world flags, interior, nominal plant & Identical\\
+PID-10 & L-1 with $K_I=0.5$, 20 TU & Overshoot $18.9\%$; no cap flag set\\
+PID-11 & Stable gain range, $K_I=0.5$ & $0.0823<g<7.11$; lower limit $=K_I/(K_PK_D)$\\
 \end{testtable}
 
 \subsection{Pitfalls}
@@ -114,9 +126,9 @@ PID-09 & Controller's predicted cap flags vs.\ world flags, interior & Identical
     state matrix. Check your result numerically against PID-02.
   \item Verify numerically, for two other pairs $(K_P,K_D)$ and two values of
     $h$, that the boundary is $K_PK_D$. Then read \cref{app:pidbound}.
-  \item The chaser's reference moves at up to $v_{\max}$ per axis. A PD chaser
-    tracking a reference moving at constant velocity $c$ settles with a constant
-    lag. Find it. Does PID remove it? What does that imply for H1?
+  \item PID removes the ramp lag in L-7, so one might expect it to do well against a
+    moving runner. Give one argument for and one against, using your L-1 and L-3
+    results. You will test this in \cref{sec:tag}.
   \item Describe a scenario in which conditional integration still produces
     noticeable windup.
 \end{enumerate}

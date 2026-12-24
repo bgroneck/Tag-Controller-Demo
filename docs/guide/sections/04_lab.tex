@@ -1,0 +1,170 @@
+\section{The One-Axis Control Lab}\label{sec:lab}
+
+The lab is a fixed set of eight tests on one axis. Every controller runs all of
+them. Because the plant axes are independent (\cref{sec:model}), what is learned
+on one axis carries over to two and three.
+
+\subsection{Tests}
+All tests start at rest with controller memory cleared, and use the baseline
+parameters of \cref{tab:params} unless the table says otherwise. The reference
+velocity is zero in every test.
+
+\begin{table}[htbp]\centering\small
+\caption{Standard lab tests.}\label{tab:lab}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}X@{}}
+\toprule
+ID & Test & Setup & Question it answers\\
+\midrule
+L-1 & Small step & $0\to0.2$ LU; run 20 TU & How does the \emph{linear} design behave? No cap should act.\\
+L-2 & Large step & $-2\to2$ LU; run 30 TU & What do the caps change?\\
+L-3 & Reversal & From $-2$: reference $+2$, switching to $-2$ at $t=3$; run 40 TU & How quickly can the controller change its mind?\\
+L-4 & Constant disturbance & Hold 0 with $d=0.1$ LU/TU$^2$; run 60 TU & Is there a steady error?\\
+L-5 & Wrong plant & Repeat L-1 and L-2 with true input gain $b=0.7$ and $b=1.3$; run 40 TU & How much does the design depend on its model?\\
+L-6 & Input delay & Repeat L-1 and L-2 with $n_d=1,3,5$ ticks; run 40 TU & Does the delay margin predict the outcome?\\
+L-7 & Ramp & Reference $-4+0.4t$ LU; run 20 TU & How far behind a moving target does it settle?\\
+L-8 & Aggressive large step & L-2 with $Q_1=\diag(1,0)$, $R_1=0.005$; LQR and MPC only & When does knowing the limits help?\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In L-5 and L-6 the controller is \emph{not} told about the change. Its design
+still uses the nominal model. That separation is the reason the configuration
+keeps the true plant and the controller model apart (\cref{sec:arch}).
+
+\subsection{Metrics}\label{sec:labmetrics}
+For a step of size $s$ from $p_0$, define the normalized response
+$y_k=(p_k-p_0)/s$.
+
+\begin{table}[htbp]\centering\small
+\caption{Lab metrics.}\label{tab:labmetrics}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}X@{}}
+\toprule
+Metric & Definition & Notes\\
+\midrule
+Overshoot & $100\max(0,\ \max_k y_k-1)$ percent & \\
+Settling time & First time after which $|y_k-1|\le0.02$ for the rest of the run & Report ``not settled'' if it never happens\\
+Effort & $J_u=h\sum_k\tilde u_k^2$ & Uses the applied (clipped) command. Compare only runs of equal duration\\
+Peak request & $\max_k|u_k|$ & Uses the \emph{unclipped} request; shows how far the law asks beyond the cap\\
+Steady error & $p_r-p$ at the end of the run & L-4 and L-7\\
+Cap-active ticks & Count of ticks with each cap flag set & Acceleration and velocity separately\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{What the limits allow}\label{sec:mintime}
+Before judging a controller it helps to know the best any controller could do.
+For a step of size $s$ from rest to rest, the fastest motion uses full
+acceleration, coasts at $v_{\max}$, and brakes fully (\cref{fig:mintime}). In
+continuous time, when $s\ge v_{\max}^2/a_{\max}$,
+\begin{equation}
+  T_{\min} = \frac{s}{v_{\max}}+\frac{v_{\max}}{a_{\max}}. \label{eq:tmin}
+\end{equation}
+For L-2, $s=4$~LU gives $T_{\min}=4+1.25=5.25$~TU. The vehicle enters the 2\%
+band slightly earlier, at $4.80$~TU. A settling time near this value means the
+limits, not the controller, set the speed. A controller may enter the band a
+little sooner than $4.80$ if it is still moving and then overshoots
+\emph{inside} the band.
+
+The braking phase gives the second useful number. Stopping from $v_{\max}$ takes
+\begin{equation}
+  d_{\text{stop}} = \frac{v_{\max}^2}{2a_{\max}} = 0.625\ \text{LU}. \label{eq:dstop}
+\end{equation}
+Any law that begins to brake closer than this to the target must overshoot.
+
+\begin{figure}[htbp]\centering
+\includegraphics{fig_min_time}
+\caption{Analytic minimum-time motion for the 4~LU step of L-2 (continuous
+time). This is a benchmark, not a controller. Use the same three-panel layout
+for your own lab plots.}\label{fig:mintime}
+\end{figure}
+
+\subsection{Predictions from the gains}\label{sec:predictions}
+PD, LQR, and unconstrained MPC all reduce, on this plant, to
+$u=k_p(p_r-p)-k_v v$. Three lab results then follow from $k_p$ and $k_v$ alone:
+\begin{align}
+  \text{L-4, disturbance offset:}\quad & p-p_r = d/k_p, \label{eq:offset}\\
+  \text{L-7, ramp lag at speed } c:\quad & p_r-p = \tau_\ell\,c,\qquad \tau_\ell=k_v/k_p, \label{eq:lag}\\
+  \text{L-2, start of braking:}\quad & p_r-p = \tau_\ell\,v. \label{eq:brake}
+\end{align}
+Each follows by setting the appropriate acceleration to zero. The ratio
+$\tau_\ell$ has units of time and appears twice. A large $\tau_\ell$ brakes
+early, which avoids overshoot, but lags a moving target. This is a tradeoff to
+look for throughout the project. For an input gain $b\ne1$, replace $d/k_p$ by
+$d/(bk_p)$.
+
+\subsection{Stability margins}\label{sec:margins}
+\example{Adjusting a shower whose water takes several seconds to respond. Turn the
+tap gently and wait, and the delay does not matter. Turn it hard and often, and
+the temperature swings from hot to cold. The same delay is harmless to a slow
+loop and destabilizing to a fast one, which is why the delay margin depends on
+the crossover frequency.}
+
+Margins measure how much error the unsaturated loop tolerates before it goes
+unstable. Break the loop at the plant input. With
+\begin{equation}
+  P_p(z)=\frac{h^2z}{(z-1)^2},\qquad P_v(z)=\frac{h}{z-1},
+\end{equation}
+the transfer functions from command to position and velocity, the loop gain is
+\begin{equation}
+  \mathcal L(z) = k_pP_p(z)+k_vP_v(z)+K_I\frac{h}{z-1}P_p(z), \label{eq:loopgain}
+\end{equation}
+with $K_I=0$ for PD and LQR. Evaluate it at $z=e^{j\omega h}$ for
+$0<\omega\le\pi/h$.
+\begin{itemize}
+  \item \textbf{Phase margin}: $180^\circ+\angle\mathcal L$ at the crossover
+    frequency $\omega_c$, where $|\mathcal L|=1$.
+  \item \textbf{Delay margin} in ticks: phase margin in radians divided by
+    $\omega_ch$. A whole-tick input delay smaller than this is tolerated. L-6
+    tests the prediction.
+  \item \textbf{Gain range}: factors $g$ for which the loop with
+    $g\,\mathcal L$ stays stable. For PD and LQR, \eqref{eq:pdstable} gives
+    \begin{equation}
+      0<g<\min\!\left(\frac{4}{h^2k_p+2hk_v},\ \frac{2}{hk_v}\right).
+      \label{eq:gainrange}
+    \end{equation}
+    PID also has a \emph{lower} limit, $g>K_I/(K_PK_D)$, from
+    \eqref{eq:pidbound}. The factor $b$ in L-5 is exactly this $g$.
+\end{itemize}
+\texttt{allmargin} reports these for a discrete model. Check its output against
+\eqref{eq:gainrange} for one design before relying on it. Margins describe the
+unsaturated loop only.
+
+\subsection{Comparing fairly}\label{sec:fair}
+A comparison between one arbitrary PD tuning and one arbitrary LQR tuning says
+little about PD or LQR. Use two comparisons and label which one each result
+belongs to:
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
+  \item[Matched effort] Fix the PD design. Scale the LQR $R$ by a single factor
+    until its L-1 effort $J_u$ is within 1\% of PD's. Give MPC the same $Q$ and
+    $R$ as LQR. Remaining differences are then not explained by one controller
+    simply working harder in the linear range.
+  \item[Tuning sweep] Vary one design knob for one controller and plot the
+    metrics against it. This shows how much of a result belongs to the tuning.
+\end{description}
+
+\subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{lab\_test.m} (\cref{file:lab-test}); \texttt{lab\_metrics.m} (\cref{file:lab-metrics}); \texttt{loop\_margins.m} (\cref{file:loop-margins}); \texttt{plot\_lab.m} (\cref{file:plot-lab}); \texttt{match\_effort.m}, written in M3 (\cref{file:match-effort}).\par}
+
+\begin{enumerate}[label=\arabic*.]
+  \item Write the test definitions, so that the lab runner of \cref{sec:arch} can
+    be given any test as data.
+  \item Write the metric functions and test them on the analytic profile of
+    \cref{fig:mintime}, where the answers are known, before using them on a
+    controller.
+  \item Write one plotting function that draws position, velocity, and applied
+    command on a shared time axis, with lines at the caps.
+  \item Define the tests of \cref{tab:lab} as data, not as eight scripts.
+\end{enumerate}
+
+\subsection*{Exercises}
+\begin{enumerate}[label=\thesection.\arabic*]
+  \item Derive \eqref{eq:tmin}. What replaces it when the step is too short to
+    reach $v_{\max}$?
+  \item Derive \eqref{eq:offset} and \eqref{eq:lag}. Do they hold exactly for
+    the discrete model, or only approximately?
+  \item Use \eqref{eq:brake} and \eqref{eq:dstop} to find the smallest
+    $\tau_\ell$ for which an agent at $v_{\max}$ starts braking in time. Is that
+    condition sufficient to avoid overshoot?
+  \item The delay margin comes from a linear analysis. Would you expect a loop
+    with more delay than its margin to grow without bound in this world?
+\end{enumerate}

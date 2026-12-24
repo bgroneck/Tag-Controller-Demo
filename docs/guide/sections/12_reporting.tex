@@ -1,0 +1,86 @@
+\section{Data, Figures, and Reporting}\label{sec:data}
+
+\subsection{Log contract}
+Design the log before the first figure. The same saved data should drive the
+replay, the diagnostic figures, and the results table; nothing should be
+recomputed by re-running a match.
+
+\Cref{tab:logfields,tab:matchlog} give the exact field names.
+
+\begin{table}[htbp]\centering\small
+\caption{Minimum log contract for one run.}\label{tab:log}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.2\linewidth}X@{}}
+\toprule
+Group & Sampling & Fields\\
+\midrule
+Metadata & Once & Test or scenario ID, commit ID, $h$, limits, \texttt{cfg.plant}, \texttt{cfg.model}, controller settings, initial states\\
+States & $K+1$ samples & Time, positions, velocities, wall flags; separation (tag)\\
+Intervals & $K$ intervals & Reference, request, applied command, realized acceleration, cap flags; P, I, and D parts (PID); solver status, solve time, fallback flag, predicted path (MPC)\\
+Terminal & Once & $K$; status and terminal time (tag)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Visual style}\label{sec:style}
+Draw both agents as free-flyers on a test floor (\cref{fig:axis,fig:lead}). Use
+plain figures on a white background and the encoding of \cref{tab:style} in
+every animation. Shape and line style repeat what color says, so the figures
+still read in grayscale.
+
+\begin{table}[htbp]\centering\small
+\caption{Encoding for animations and scene figures.}\label{tab:style}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Item & Mark & Color\\
+\midrule
+Seeker (lab vehicle, chaser) & Square & Blue, \texttt{\#257DE0}\\
+Runner & Circle & Orange, \texttt{\#F47230}\\
+Target or reference & Dashed outline & Gray\\
+Velocity & Thin arrow & Color of its agent\\
+Applied acceleration & Thick arrow & Dark gray; red when a cap is active\\
+MPC predicted path & Dotted line & Blue\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Figures}
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
+  \item[Lab animation] The seeker on its rail above position, velocity, and
+    command plots that share one time axis, with a moving time marker.
+  \item[Lab comparison] The three-panel layout of \cref{fig:mintime} with at most
+    three controllers per figure. Distinguish controllers by line style as well
+    as color, and avoid the two agent colors.
+  \item[Top-down replay (2D)] Arena, agents, trails, and the chaser's aim point.
+  \item[3D replay] \texttt{plot3} with \texttt{axis equal}, fixed limits, and one
+    camera view for all comparisons.
+\end{description}
+Create graphics objects once and update their data each frame;
+\texttt{animatedline} suits trails and \texttt{VideoWriter} with
+\texttt{getframe} exports. Confirm that the tag in the replay occurs at the same
+logged time as the threshold crossing in the separation plot.
+
+\subsection{Reproducibility}\label{sec:reproducibility}
+Set the generator explicitly with \texttt{rng}, save the initial states, and
+record the commit identifier in the metadata. Export static figures with
+\texttt{exportgraphics}, tables with \texttt{writetable}, and full logs with
+\texttt{save}. Every output file name should carry the run or configuration
+identifier. Use \texttt{timeit} for repeatable function benchmarks with fixed
+inputs and \texttt{tic}/\texttt{toc} for solve times inside a match.
+
+\subsection{Technical report}\label{sec:report}
+Aim for six to eight pages:
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{Question and predictions}, stated before results.
+  \item \textbf{Method}: plant, limits, controller designs with final
+    parameters, and how they were tuned and matched.
+  \item \textbf{Verification}: a short summary, including both LQR equivalences
+    and the measured against predicted delay margins.
+  \item \textbf{Lab results}: \cref{tab:labresults} and three or four figures,
+    each explained by a mechanism.
+  \item \textbf{Tag demonstration}: what the lab predicted, what happened, and
+    one match explained from its logs.
+  \item \textbf{Limitations}: simple dynamics, perfect measurements,
+    per-component limits, sampled detection, and the starts tested.
+\end{enumerate}
+Before finishing, confirm that every figure and table regenerates from a clean
+run and names its configuration, and that every gain or weight can be justified.

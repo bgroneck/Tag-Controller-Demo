@@ -1,5 +1,5 @@
 # Role policies
 
-Chaser and runner reference generation from one snapshot. No memory.
+Chaser and runner reference generation from one snapshot (tag demo only). No memory.
 
-See: Guide Sec. 2.4, eqs. (2.1)-(2.2). Test I-05.
+See: Guide Secs. 10.2-10.3. File entry in Sec. 13.11. Tests T-06 to T-08.

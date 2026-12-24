@@ -1,12 +1,31 @@
 \section{PD Control}\label{sec:pd}
 
-PD control is the baseline for this study. It is the runner's controller in
-the primary experiment and the foundation of the PID chaser. Its purpose here
+PD control is the baseline for the lab and the foundation of the PID design. It
+is also the runner's controller in the tag demo. Its purpose here
 is to establish, in the simplest possible law, the central fact of controlling
 a double integrator: a position controller must also act on velocity, or it
 will overshoot.
 
 \subsection{Theory}
+\example{A driver stopping at a line does not brake according to distance alone.
+At the same distance, a fast car needs the brakes and a slow one does not
+(\cref{fig:car}). The proportional term responds to the distance and the
+derivative term to the speed. With no derivative term, the car would keep
+accelerating until it reached the line, and only then begin to slow down.}
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[>={Stealth[length=2mm]},font=\small]
+\foreach \y/\v/\t in {0/2.3/{fast: brake now},-1.25/0.8/{slow: keep rolling}}{
+  \draw[black!45] (-0.8,\y-0.32) -- (8.2,\y-0.32);
+  \draw[black!75,fill=black!8,rounded corners=1.5pt] (0,\y-0.2) -- (0,\y+0.08) -- (0.25,\y+0.1) -- (0.45,\y+0.33) -- (0.95,\y+0.33) -- (1.15,\y+0.1) -- (1.4,\y+0.06) -- (1.4,\y-0.2) -- cycle;
+  \draw[black!75,fill=white] (0.33,\y-0.2) circle (0.12) (1.07,\y-0.2) circle (0.12);
+  \draw[->,thick] (1.55,\y) -- (1.55+\v,\y) node[right]{\t};
+  \draw[line width=2pt,black!75] (7.5,\y-0.32) -- (7.5,\y+0.35);}
+\node[above] at (7.5,0.35) {stop line};
+\end{tikzpicture}
+\caption{Same distance to the line, different speed, different action.}\label{fig:car}
+\end{figure}
+
 With the PID error convention (reference minus measured),
 \begin{equation}
   \vb e_p = \vb p_r - \vb p,\qquad \vb e_v = \vb v_r - \vb v,\qquad
@@ -14,8 +33,7 @@ With the PID error convention (reference minus measured),
 \end{equation}
 With a held reference, $\vb v_r=\vb 0$, so the derivative term is simply
 $-K_D\vb v$: damping applied to measured velocity. Using measured velocity
-avoids differentiating the reference, which jumps whenever the runner's
-waypoint moves.
+avoids differentiating the reference, which jumps in every step test.
 
 \paragraph{Continuous-time tuning.} For one axis and a fixed reference,
 $\dot e_p = -v$ and $\ddot e_p = -u$. Substituting \eqref{eq:pd},
@@ -52,28 +70,30 @@ discretization error.
 
 \paragraph{The linear region.} The law in \eqref{eq:pd} only behaves as analyzed
 while $|u|\le a_{\max}$. At rest, that holds for position errors smaller than
-$a_{\max}/K_P$. With $K_P=2.25$ this is $0.36$~LU, so most of the game is played
-with the acceleration cap active. A ``small step'' in the tuning procedure
-means smaller than this bound.
+$a_{\max}/K_P$. With $K_P=2.25$ this is $0.36$~LU, which is why L-1 uses a
+$0.2$~LU step and why L-2, at 4~LU, is a different experiment.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{design\_pid.m} (\cref{file:design-pid}); \texttt{step\_pid.m}, sections 1 and 2 (\cref{file:step-pid}); \texttt{run\_controller\_lab.m} (\cref{file:run-controller-lab}); \texttt{test\_pd.m} (\cref{file:test-pd}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Implement \eqref{eq:pd} as a controller step with the common interface.
     It has no memory.
   \item Choose $\omega_n$ and $\zeta$, compute the gains from \eqref{eq:pdtune},
     and verify \eqref{eq:pdstable}. Compute the closed-loop eigenvalues with
     \texttt{eig} and compare them with $e^{s_ih}$.
-  \item One axis, limits effectively disabled: command a step smaller than
-    $a_{\max}/K_P$. Plot position, velocity, and command on aligned axes.
+  \item Run L-1. Plot position, velocity, and command on aligned axes.
     Before running, predict the time at which the command changes sign (the
     start of braking); compare.
-  \item Enable the limits. Increase the step until the acceleration cap and
-    then the velocity cap become active. Note where overshoot first appears.
-  \item Repeat in three axes with identical gains and a diagonal step. Confirm
-    the three axes respond identically while unsaturated.
-  \item Choose runner gains, record them with the reasoning in the notebook,
-    and freeze them. The runner does not change for the rest of the primary
-    study.
+  \item Run L-2. Identify the ticks on which each cap acts, and compare the
+    settling time with \cref{sec:mintime}.
+  \item Predict the L-4 offset and L-7 lag from \cref{sec:predictions}, then run
+    both. Compute the margins, predict which delays in L-6 will settle, then run
+    L-5 and L-6.
+  \item Repeat one small step in three axes to confirm that they respond
+    identically.
+  \item Record the chosen gains and the reasoning in the notebook and freeze
+    them. They set the effort level that LQR is matched to (\cref{sec:fair}).
 \end{enumerate}
 
 \begin{testtable}{PD tests. $K_P=2.25$, $K_D=2.70$ ($\omega_n=1.5$, $\zeta=0.9$), $h=0.1$.}{tab:pdtests}
@@ -83,13 +103,15 @@ PD-03 & At reference with $v_x=+0.5$ & $u_x=-1.35$ (braking)\\
 PD-04 & Closed-loop eigenvalues, one axis & $0.85375\pm0.03333j$, $|z|=0.8544$; $\det A_{\text{cl}}=0.73$\\
 PD-05 & Continuous poles mapped by $e^{sh}$ & $0.87185\pm0.05709j$ (compare with PD-04)\\
 PD-06 & Stability margins \eqref{eq:pdstable} & $hK_D=0.27<2$; $h^2K_P+2hK_D=0.5625<4$\\
-PD-07 & Diagonal step $(0.2,0.2,0.2)$, no caps active & Identical time histories on all three axes\\
+PD-07 & L-4 with $d=0.1$; L-7 with $c=0.4$ & Offset $0.04444$; lag $0.4800$\\
+PD-08 & Phase margin; delay margin; upper gain limit & $66.4^\circ$; $3.96$ ticks; $7.11$\\
+PD-09 & Diagonal step $(0.2,0.2,0.2)$, no caps active & Identical time histories on all three axes\\
 \end{testtable}
 
 \subsection{Pitfalls}
 \begin{itemize}
   \item Differentiating the position error numerically instead of using
-    measured velocity produces a spike every time the waypoint jumps.
+    measured velocity produces a spike every time the reference jumps.
   \item Tuning with large steps hides the linear behavior behind saturation;
     tune small first, then study saturation as a separate question.
   \item A sign error in $K_D$ produces a loop that looks fine for one tick and
@@ -103,9 +125,8 @@ PD-07 & Diagonal step $(0.2,0.2,0.2)$, no caps active & Identical time histories
     $\chi(1)>0$, $\chi(-1)>0$, $|\chi(0)|<1$.
   \item For your chosen gains, how large may $h$ become before the loop is
     unstable? Is that bound relevant to the project? Why or why not?
-  \item When the acceleration cap is active for the whole approach, the agent
-    reaches the target with speed determined by the cap, not the gains.
-    Estimate the stopping distance from $v_{\max}$ at $a_{\max}$ and compare it
-    with $a_{\max}/K_P$. What does the comparison predict about overshoot after
-    a large step?
+  \item For your gains, compare the distance at which braking starts at $v_{\max}$
+    \eqref{eq:brake} with the stopping distance \eqref{eq:dstop}. Predict whether
+    L-2 overshoots. Then find a pair $(\omega_n,\zeta)$ with $\zeta\ge0.9$ that
+    does overshoot in L-2 but not in L-1.
 \end{enumerate}
