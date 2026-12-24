@@ -58,48 +58,6 @@ Hence the roots stay inside the unit circle for $0<K_I<K_PK_D$ and a complex
 pair leaves at $K_I=K_PK_D$, independent of $h$. The values in PID-03 confirm
 this numerically.
 
-\section{Suggested Interfaces}\label{app:interfaces}
-
-The signatures below fix inputs and outputs only. Names are suggestions; the
-point is that each function has one responsibility and documented dimensions.
-Bodies are intentionally omitted.
-
-\begin{lstlisting}
-% Configuration
-cfg = default_config(n)                % n: number of axes; fields .world .plant .model
-validate_config(cfg)                   % errors on wrong size, sign, or range
-
-% Model (shared by LQR and MPC)
-[A, B] = plant_matrices(h, n)          % A: 2n x 2n, B: 2n x n
-
-% Controllers (common interface for PD, PID, LQR, MPC)
-ctrl = controller_design(settings, cfg.model)   % once per configuration
-mem  = controller_init(ctrl)                    % fresh memory at start of run
-[u, mem, diag] = controller_step(ctrl, x, xref, opp, mem)
-%   x    : 2n x 1 agent state
-%   xref : 2n x M; column 1 is t_k, column j+1 is t_(k+j); M = 1 means held
-%   opp  : optional opponent data, [] in this guide
-%   u    : n x 1 requested acceleration (not clipped)
-%   diag : P/I/D parts, solver status, solve time, predicted path
-
-% World
-[xn, info] = world_step(x, u, cfg)     % one agent, one tick; info: applied
-                                       % command, realized accel., flags
-% Lab
-test = lab_test(id)                    % reference fcn, x0, duration, plant changes
-log  = run_lab(cfg, ctrl, test)        % owns time and the delay buffer
-m    = lab_metrics(log, test)
-[pm, wc, dm] = loop_margins(ctrl, h)   % phase, crossover, delay margin (ticks)
-
-% MPC building blocks
-[F, G]  = prediction_matrices(A, B, N) % F: 2nN x 2n, G: 2nN x nN
-
-% Tag demo (milestone M6)
-[xrC, xrR]     = role_policies(xC, xR, cfg)     % includes tau and sigma
-[status, done] = check_events(xC, xR, k, cfg)
-log            = run_match(cfg, ctrlC, ctrlR, start)
-\end{lstlisting}
-
 \clearpage
 \section{Reference Results}\label{app:reference}
 
@@ -107,8 +65,9 @@ log            = run_match(cfg, ctrlC, ctrlR, start)
 predictions and results first.}
 
 \subsection{How these were produced}
-The values come from an independent Python implementation written for this
-revision, not from MATLAB. They use the baseline of \cref{tab:params}, PD gains
+The values come from an independent Python implementation, not from MATLAB. The
+lab values were then reproduced by a second, private trial written in GNU Octave
+to the file specification of \cref{sec:build}. They use the baseline of \cref{tab:params}, PD gains
 $[2.25\ \ 2.70]$, PID with $K_I=0.5$, the reference and matched LQR designs of
 \cref{sec:lqr}, and MPC with $N=20$, $P_f=P$, and the matched weights. Small
 differences in the last digit are possible with another QP solver.
@@ -183,7 +142,9 @@ caps.}\label{fig:aggressive}
 \end{figure}
 
 \paragraph{Preview.} With the future reference supplied, matched MPC settles L-3
-in $3.1$~TU after the switch instead of $6.3$, and its L-7 lag is zero.
+in $3.1$~TU after the switch instead of $6.3$. In L-7 its lag falls from $0.522$
+to $0.072$~LU. The remainder comes from the zero reference velocity; with a
+matching reference velocity of $0.4$ as well, the lag is zero.
 
 \subsection{Tag}\label{app:reftag}
 Each row of \cref{tab:reftag} uses the same 200 starts (separation above 3~LU,

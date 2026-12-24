@@ -57,6 +57,7 @@ believes. They agree by default. Robustness tests change only
 limits, so \texttt{controller\_step} has no access to the configuration.
 
 \subsection{Component responsibilities}
+\Cref{sec:build} turns these roles into exact files, functions, and structure fields.
 \begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt]
   \item[Configuration] World parameters, true plant, controller model, controller
     settings, and scenario identifier. Validated once.
@@ -75,7 +76,7 @@ limits, so \texttt{controller\_step} has no access to the configuration.
     controller.
 \end{description}
 
-\subsection{Data conventions}
+\subsection{Data conventions}\label{sec:dataconv}
 \begin{itemize}
   \item Commands apply over intervals; states are sampled at instants. With $K$
     applied commands the log holds $K+1$ states. Command $k$ acts on
@@ -86,6 +87,8 @@ limits, so \texttt{controller\_step} has no access to the configuration.
 \end{itemize}
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{controller\_settings.m} (\cref{file:controller-settings}); \texttt{controller\_design.m} (\cref{file:controller-design}); \texttt{controller\_init.m} (\cref{file:controller-init}); \texttt{controller\_step.m} (\cref{file:controller-step}); \texttt{run\_lab.m} (\cref{file:run-lab}); \texttt{test\_integration.m} (\cref{file:test-integration}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item On paper, write the inputs, outputs, and dimensions of every function
     in \cref{fig:arch}, with one expected numerical result for each.

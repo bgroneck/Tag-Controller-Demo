@@ -148,9 +148,11 @@ consecutive in-contact samples; count episodes, not samples. Decide this
 definition now and keep it fixed.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{default\_config.m} (\cref{file:default-config}); \texttt{validate\_config.m} (\cref{file:validate-config}); \texttt{plant\_matrices.m} (\cref{file:plant-matrices}); \texttt{world\_step.m} (\cref{file:world-step}); \texttt{test\_world.m} (\cref{file:test-world}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Write the configuration structure and a validation function that
-    checks every field's size, sign, and range (\cref{app:interfaces}).
+    checks every field's size, sign, and range (\cref{tab:cfg}).
   \item Write the single-agent update following \cref{sec:worldupdate}, with
     inputs and outputs documented by dimension.
   \item Write tests W-01 to W-13 (\cref{tab:worldtests}) \emph{before} running a

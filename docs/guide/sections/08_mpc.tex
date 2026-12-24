@@ -53,7 +53,7 @@ same vector. Revision~3 worked in error coordinates, which assumes a held
 reference with zero velocity. Working with $X$ and $X_r$ gives the same answer
 in that case and stays correct when the reference moves.
 
-\subsection{Cost and quadratic program}
+\subsection{Cost and quadratic program}\label{sec:mpccost}
 Weight the predicted errors at steps $1,\dots,N-1$ by $Q$, the terminal error by
 $P_f$, and each input by $R$. With $\bar Q=\diag(Q,\dots,Q,P_f)$ and
 $\bar R=I_N\otimes R$,
@@ -101,7 +101,7 @@ predicted \emph{positions} to the arena would remove this guarantee, because an
 agent moving quickly toward a nearby wall may be unable to stop. Leave position
 constraints out of the baseline.
 
-\subsection{Terminal weight and the equivalence test}
+\subsection{Terminal weight and the equivalence test}\label{sec:terminal}
 If $P_f$ is set to the LQR Riccati solution $P$ and no constraint is active, the
 finite-horizon problem has the same optimal first move as infinite-horizon LQR,
 for any $N\ge1$. This follows from the Bellman equation: the terminal term is
@@ -137,7 +137,7 @@ or about 13 ticks. A horizon much shorter than this cannot ``see'' the
 consequence of arriving fast. Comparing $N=10$ and $N=20$ (1~TU and 2~TU)
 brackets the braking time; hold $h$ fixed when comparing horizons.
 
-\subsection{Failure handling and timing}
+\subsection{Failure handling and timing}\label{sec:mpcfail}
 Check \texttt{quadprog}'s exit flag on every solve. Accept a solution only if
 the exit flag indicates convergence, all entries are finite, and constraint
 residuals are below a stated tolerance. Otherwise apply a bounded braking
@@ -150,6 +150,8 @@ Warm starting from the shifted previous solution is possible with some
 relying on it.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{prediction\_matrices.m} (\cref{file:prediction-matrices}); \texttt{design\_mpc.m} (\cref{file:design-mpc}); \texttt{step\_mpc.m} (\cref{file:step-mpc}); \texttt{test\_mpc.m} (\cref{file:test-mpc}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Write a function that builds $F$ and $G$ for given $A$, $B$, $N$. Test it
     on one axis by hand (MPC-01, MPC-02) before using more axes.

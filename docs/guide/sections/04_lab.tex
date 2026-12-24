@@ -19,8 +19,8 @@ L-1 & Small step & $0\to0.2$ LU; run 20 TU & How does the \emph{linear} design b
 L-2 & Large step & $-2\to2$ LU; run 30 TU & What do the caps change?\\
 L-3 & Reversal & From $-2$: reference $+2$, switching to $-2$ at $t=3$; run 40 TU & How quickly can the controller change its mind?\\
 L-4 & Constant disturbance & Hold 0 with $d=0.1$ LU/TU$^2$; run 60 TU & Is there a steady error?\\
-L-5 & Wrong plant & Repeat L-1 and L-2 with true input gain $b=0.7$ and $b=1.3$ & How much does the design depend on its model?\\
-L-6 & Input delay & Repeat L-1 and L-2 with $n_d=1,3,5$ ticks & Does the delay margin predict the outcome?\\
+L-5 & Wrong plant & Repeat L-1 and L-2 with true input gain $b=0.7$ and $b=1.3$; run 40 TU & How much does the design depend on its model?\\
+L-6 & Input delay & Repeat L-1 and L-2 with $n_d=1,3,5$ ticks; run 40 TU & Does the delay margin predict the outcome?\\
 L-7 & Ramp & Reference $-4+0.4t$ LU; run 20 TU & How far behind a moving target does it settle?\\
 L-8 & Aggressive large step & L-2 with $Q_1=\diag(1,0)$, $R_1=0.005$; LQR and MPC only & When does knowing the limits help?\\
 \bottomrule
@@ -143,10 +143,11 @@ belongs to:
 \end{description}
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{lab\_test.m} (\cref{file:lab-test}); \texttt{lab\_metrics.m} (\cref{file:lab-metrics}); \texttt{loop\_margins.m} (\cref{file:loop-margins}); \texttt{plot\_lab.m} (\cref{file:plot-lab}); \texttt{match\_effort.m}, written in M3 (\cref{file:match-effort}).\par}
+
 \begin{enumerate}[label=\arabic*.]
-  \item Write the lab runner (\cref{sec:arch}). It accepts a controller, a
-    reference function of time, a duration, and plant changes, and returns a
-    log.
+  \item Write the test definitions, so that the lab runner of \cref{sec:arch} can
+    be given any test as data.
   \item Write the metric functions and test them on the analytic profile of
     \cref{fig:mintime}, where the answers are known, before using them on a
     controller.

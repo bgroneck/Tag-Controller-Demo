@@ -68,7 +68,7 @@ does not carry over. Validate saturated behavior with
 simulation, and treat the pole check as a test of the \emph{unsaturated}
 design only.
 
-\subsection{Reference design}
+\subsection{Reference design}\label{sec:lqrref}
 For a check value, take $\bar e_p=1$~LU, $\bar e_v=1$~LU/TU, and
 $\bar u=a_{\max}=0.8$~LU/TU$^2$, so $Q_1=\diag(1,1)$ and $R_1=1/0.64=1.5625$.
 With $h=0.1$,
@@ -92,6 +92,8 @@ Compare with the PD gains $[2.25\ \ 2.70]$. Use this design wherever LQR is
 compared with PD, and the reference design to show what tuning alone changes.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{design\_lqr.m} (\cref{file:design-lqr}); \texttt{riccati\_iteration.m} (\cref{file:riccati-iteration}); \texttt{step\_lqr.m} (\cref{file:step-lqr}); \texttt{match\_effort.m} (\cref{file:match-effort}); \texttt{test\_lqr.m} (\cref{file:test-lqr}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Build $A$ and $B$ from \eqref{eq:model3} in one function shared by LQR
     and MPC.

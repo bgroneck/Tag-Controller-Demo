@@ -1,0 +1,1955 @@
+\section{MATLAB Build Specification}\label{sec:build}
+
+This section says exactly what to create: every folder, file, function, input,
+output, and structure field, and the sections inside each file. The theory
+sections explain \emph{why}; this section says \emph{what and where}.
+
+\subsection{How the guide and the files match}
+A skeleton of every file already exists in the local project repository. Each skeleton holds
+the function line, a header listing inputs and outputs, and numbered,
+commented sections. The section numbers and titles in a file are the same as in
+its entry below, and each section names the equation, table, or guide section
+that it implements. For example, section~2 of \texttt{step\_pid.m} is
+``Three parts of the command'' and points to \cref{eq:pid}.
+
+The skeletons contain no control code. Two things are supplied:
+\texttt{setup\_project.m} is complete, and each test file has the lines MATLAB
+needs to find its tests. An unwritten function stops with an error that names
+its entry here. An unwritten test is reported as incomplete, never as passed.
+
+\paragraph{Working through a file.}
+\begin{enumerate}[label=\arabic*.]
+  \item Read the entry below and the guide section it cites.
+  \item Work one test case by hand.
+  \item Write the sections in order, adding your code under each comment. Keep the
+    section headings.
+  \item Delete the final \texttt{error} line.
+  \item Write the listed tests, replacing each \texttt{assumeFail} line, and run
+    them.
+\end{enumerate}
+
+\subsection{Exact folder layout}\label{sec:tree}
+The label after each file is the milestone in which it is written.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,keywordstyle={},morekeywords={}]
+Tag-Controller-Demo/
+  setup_project.m                     % M1  path setup
+  config/                             % configuration
+    default_config.m                  % M1
+    validate_config.m                 % M1
+  src/
+    model/                            % the vehicle and its world
+      plant_matrices.m                % M1
+      world_step.m                    % M1
+    controllers/                      % everything a controller is made of
+      controller_settings.m           % M1
+      controller_design.m             % M1
+      controller_init.m               % M1
+      controller_step.m               % M1
+      design_pid.m                    % M2
+      step_pid.m                      % M2
+      predict_limits.m                % M2
+      design_lqr.m                    % M3
+      riccati_iteration.m             % M3
+      step_lqr.m                      % M3
+      prediction_matrices.m           % M4
+      design_mpc.m                    % M4
+      step_mpc.m                      % M4
+    sim/                              % loops that own time
+      delay_buffer.m                  % M1
+      lab_test.m                      % M1
+      run_lab.m                       % M1
+      check_events.m                  % M6
+      run_match.m                     % M6
+    policies/                         % where each agent goes (tag only)
+      role_policies.m                 % M6
+  analysis/                           % reads logs; never calls a controller
+    lab_metrics.m                     % M2
+    loop_margins.m                    % M2
+    plot_lab.m                        % M2
+    match_effort.m                    % M3
+    animate_lab.m                     % M5
+    tag_metrics.m                     % M6
+    replay_match.m                    % M6
+  scenarios/                          % saved starting states
+    make_tag_starts.m                 % M6
+  scripts/                            % what you run
+    run_controller_lab.m              % M2
+    run_lab_comparison.m              % M5
+    run_tag_demo.m                    % M6
+    run_tag_comparison.m              % M6
+  tests/                              % what proves it works
+    test_world.m                      % M1
+    test_integration.m                % M1
+    test_pd.m                         % M2
+    test_pid.m                        % M2
+    test_lqr.m                        % M3
+    test_mpc.m                        % M4
+    test_experiment.m                 % M5
+    test_tag.m                        % M6
+  results/                            % generated output; not committed
+  notebook/                           % your dated notebook
+  docs/guide/                         % this guide
+\end{lstlisting}
+
+\subsection{How the functions call each other}\label{sec:calls}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>={Stealth[length=1.8mm]},font=\footnotesize\ttfamily,
+  b/.style={draw,rounded corners=1pt,fill=black!3,minimum height=6.5mm,inner xsep=4pt}]
+\node[b] (sc) at (0,0) {run\_controller\_lab};
+\node[b] (cfg) at (-5.2,-1.5) {default\_config};
+\node[b] (set) at (-1.9,-1.5) {controller\_settings};
+\node[b] (des) at (1.9,-1.5) {controller\_design};
+\node[b] (run) at (5.2,-1.5) {run\_lab};
+\node[b] (d1) at (-1.6,-3.1) {design\_pid};
+\node[b] (d2) at (0.65,-3.1) {design\_lqr};
+\node[b] (d3) at (2.9,-3.1) {design\_mpc};
+\node[b] (cs) at (4.6,-4.6) {controller\_step};
+\node[b] (ws) at (7.6,-4.6) {world\_step};
+\node[b] (s1) at (2.3,-6.1) {step\_pid};
+\node[b] (s2) at (4.6,-6.1) {step\_lqr};
+\node[b] (s3) at (6.9,-6.1) {step\_mpc};
+\node[b] (pl) at (2.3,-7.4) {predict\_limits};
+\foreach \a/\b in {sc/cfg,sc/set,sc/des,sc/run,des/d1,des/d2,des/d3,run/ws,cs/s1,cs/s2,cs/s3,s1/pl}
+  \draw[->] (\a) -- (\b);
+\draw[->] (run) -- (cs);
+\draw[->] (d3) -- (d2);
+\end{tikzpicture}
+\caption{Main calls in the lab. The script also calls \texttt{lab\_test},
+\texttt{lab\_metrics}, \texttt{loop\_margins}, and \texttt{plot\_lab}. In the tag
+demo, \texttt{run\_match} takes the place of \texttt{run\_lab} and adds
+\texttt{role\_policies} and \texttt{check\_events}.}\label{fig:calls}
+\end{figure}
+
+
+\subsection{Build order and file index}\label{sec:buildorder}
+Write the files in this order. The section numbers are those of the entries below.
+\begingroup\small
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.035\linewidth}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.08\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\toprule
+ &  & File & Entry & Purpose\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & M1 & \texttt{setup\_\allowbreak{}project\allowbreak{}.m} & \ref{file:setup-project} & Put every project folder on the MATLAB path.\\
+2 & M1 & \texttt{config/\allowbreak{}default\_\allowbreak{}config\allowbreak{}.m} & \ref{file:default-config} & Return the baseline configuration for n axes.\\
+3 & M1 & \texttt{config/\allowbreak{}validate\_\allowbreak{}config\allowbreak{}.m} & \ref{file:validate-config} & Stop with a clear message if any configuration field is wrong.\\
+4 & M1 & \texttt{src/\allowbreak{}model/\allowbreak{}plant\_\allowbreak{}matrices\allowbreak{}.m} & \ref{file:plant-matrices} & Build the discrete double-integrator model.\\
+5 & M1 & \texttt{src/\allowbreak{}model/\allowbreak{}world\_\allowbreak{}step\allowbreak{}.m} & \ref{file:world-step} & Advance one agent by one tick of the true plant.\\
+6 & M1 & \texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}settings\allowbreak{}.m} & \ref{file:controller-settings} & Return the design choices for a named controller. The only file where tuning numbers live.\\
+7 & M1 & \texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}design\allowbreak{}.m} & \ref{file:controller-design} & Turn settings and the controller model into a ready-to-run controller.\\
+8 & M1 & \texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}init\allowbreak{}.m} & \ref{file:controller-init} & Create fresh controller memory at the start of a run.\\
+9 & M1 & \texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}step\allowbreak{}.m} & \ref{file:controller-step} & The one call every loop uses, whatever the controller.\\
+10 & M1 & \texttt{src/\allowbreak{}sim/\allowbreak{}delay\_\allowbreak{}buffer\allowbreak{}.m} & \ref{file:delay-buffer} & Hold requests back by a fixed number of ticks.\\
+11 & M1 & \texttt{src/\allowbreak{}sim/\allowbreak{}lab\_\allowbreak{}test\allowbreak{}.m} & \ref{file:lab-test} & Return one lab test as data.\\
+12 & M1 & \texttt{src/\allowbreak{}sim/\allowbreak{}run\_\allowbreak{}lab\allowbreak{}.m} & \ref{file:run-lab} & Run one controller through one lab test and return the log.\\
+13 & M1 & \texttt{tests/\allowbreak{}test\_\allowbreak{}world\allowbreak{}.m} & \ref{file:test-world} & World model tests.\\
+14 & M1 & \texttt{tests/\allowbreak{}test\_\allowbreak{}integration\allowbreak{}.m} & \ref{file:test-integration} & Integration tests.\\
+15 & M2 & \texttt{src/\allowbreak{}controllers/\allowbreak{}design\_\allowbreak{}pid\allowbreak{}.m} & \ref{file:design-pid} & Add PD or PID gains to the controller.\\
+16 & M2 & \texttt{src/\allowbreak{}controllers/\allowbreak{}step\_\allowbreak{}pid\allowbreak{}.m} & \ref{file:step-pid} & PD and PID control law with anti-windup. PD is the case Ki = 0.\\
+17 & M2 & \texttt{src/\allowbreak{}controllers/\allowbreak{}predict\_\allowbreak{}limits\allowbreak{}.m} & \ref{file:predict-limits} & Predict, from the controller's own model, whether a limit will act.\\
+18 & M2 & \texttt{analysis/\allowbreak{}lab\_\allowbreak{}metrics\allowbreak{}.m} & \ref{file:lab-metrics} & Compute the lab metrics from one log.\\
+19 & M2 & \texttt{analysis/\allowbreak{}loop\_\allowbreak{}margins\allowbreak{}.m} & \ref{file:loop-margins} & Phase, delay and gain margins of the unsaturated loop.\\
+20 & M2 & \texttt{analysis/\allowbreak{}plot\_\allowbreak{}lab\allowbreak{}.m} & \ref{file:plot-lab} & Three stacked panels: position, velocity, applied command.\\
+21 & M2 & \texttt{scripts/\allowbreak{}run\_\allowbreak{}controller\_\allowbreak{}lab\allowbreak{}.m} & \ref{file:run-controller-lab} & Work bench: one controller through every lab test. Reused in M3 and M4.\\
+22 & M2 & \texttt{tests/\allowbreak{}test\_\allowbreak{}pd\allowbreak{}.m} & \ref{file:test-pd} & PD tests.\\
+23 & M2 & \texttt{tests/\allowbreak{}test\_\allowbreak{}pid\allowbreak{}.m} & \ref{file:test-pid} & PID tests.\\
+24 & M3 & \texttt{src/\allowbreak{}controllers/\allowbreak{}design\_\allowbreak{}lqr\allowbreak{}.m} & \ref{file:design-lqr} & Compute the LQR gain once per configuration.\\
+25 & M3 & \texttt{src/\allowbreak{}controllers/\allowbreak{}riccati\_\allowbreak{}iteration\allowbreak{}.m} & \ref{file:riccati-iteration} & Solve the Riccati equation by iteration, in base MATLAB.\\
+26 & M3 & \texttt{src/\allowbreak{}controllers/\allowbreak{}step\_\allowbreak{}lqr\allowbreak{}.m} & \ref{file:step-lqr} & LQR control law.\\
+27 & M3 & \texttt{analysis/\allowbreak{}match\_\allowbreak{}effort\allowbreak{}.m} & \ref{file:match-effort} & Find the scale on R that gives LQR the same L-1 effort as PD.\\
+28 & M3 & \texttt{tests/\allowbreak{}test\_\allowbreak{}lqr\allowbreak{}.m} & \ref{file:test-lqr} & LQR tests.\\
+29 & M4 & \texttt{src/\allowbreak{}controllers/\allowbreak{}prediction\_\allowbreak{}matrices\allowbreak{}.m} & \ref{file:prediction-matrices} & Build the condensed prediction matrices.\\
+30 & M4 & \texttt{src/\allowbreak{}controllers/\allowbreak{}design\_\allowbreak{}mpc\allowbreak{}.m} & \ref{file:design-mpc} & Precompute every MPC matrix that does not change between ticks.\\
+31 & M4 & \texttt{src/\allowbreak{}controllers/\allowbreak{}step\_\allowbreak{}mpc\allowbreak{}.m} & \ref{file:step-mpc} & Solve the QP for this tick and return its first move.\\
+32 & M4 & \texttt{tests/\allowbreak{}test\_\allowbreak{}mpc\allowbreak{}.m} & \ref{file:test-mpc} & MPC tests.\\
+33 & M5 & \texttt{scripts/\allowbreak{}run\_\allowbreak{}lab\_\allowbreak{}comparison\allowbreak{}.m} & \ref{file:run-lab-comparison} & The main result: every controller, every test, one table.\\
+34 & M5 & \texttt{analysis/\allowbreak{}animate\_\allowbreak{}lab\allowbreak{}.m} & \ref{file:animate-lab} & Animate the seeker on its line above the three plots.\\
+35 & M5 & \texttt{tests/\allowbreak{}test\_\allowbreak{}experiment\allowbreak{}.m} & \ref{file:test-experiment} & Experiment tests.\\
+36 & M6 & \texttt{src/\allowbreak{}policies/\allowbreak{}role\_\allowbreak{}policies\allowbreak{}.m} & \ref{file:role-policies} & Decide where each agent should go.\\
+37 & M6 & \texttt{src/\allowbreak{}sim/\allowbreak{}check\_\allowbreak{}events\allowbreak{}.m} & \ref{file:check-events} & Decide whether the match has ended.\\
+38 & M6 & \texttt{src/\allowbreak{}sim/\allowbreak{}run\_\allowbreak{}match\allowbreak{}.m} & \ref{file:run-match} & Play one match between two controllers.\\
+39 & M6 & \texttt{scenarios/\allowbreak{}make\_\allowbreak{}tag\_\allowbreak{}starts\allowbreak{}.m} & \ref{file:make-tag-starts} & Create and save a set of starting states.\\
+40 & M6 & \texttt{analysis/\allowbreak{}tag\_\allowbreak{}metrics\allowbreak{}.m} & \ref{file:tag-metrics} & Summarize many matches for one chaser.\\
+41 & M6 & \texttt{analysis/\allowbreak{}replay\_\allowbreak{}match\allowbreak{}.m} & \ref{file:replay-match} & Replay a match from above (n = 2) or in 3D (n = 3).\\
+42 & M6 & \texttt{scripts/\allowbreak{}run\_\allowbreak{}tag\_\allowbreak{}demo\allowbreak{}.m} & \ref{file:run-tag-demo} & Play and replay one match.\\
+43 & M6 & \texttt{scripts/\allowbreak{}run\_\allowbreak{}tag\_\allowbreak{}comparison\allowbreak{}.m} & \ref{file:run-tag-comparison} & Every chaser on the same starts, plus the effect of leading.\\
+44 & M6 & \texttt{tests/\allowbreak{}test\_\allowbreak{}tag\allowbreak{}.m} & \ref{file:test-tag} & Tag tests.\\
+\end{longtable}\addtocounter{table}{-1}
+\endgroup
+
+\subsection{Data structures}\label{sec:structs}
+These field names are used by every file. $n$ is the number of axes, $N$ the MPC horizon, $K$ the number of commands.
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Configuration \texttt{cfg}, from \texttt{default\_\allowbreak{}config}.}\label{tab:cfg}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{cfg\allowbreak{}.n} & $1\times 1$ & number of axes\\
+\texttt{cfg\allowbreak{}.world\allowbreak{}.L, \allowbreak{}.h, \allowbreak{}.vmax, \allowbreak{}.amax} & $1\times 1\text{ each}$ & arena half-width, sample period, caps\\
+\texttt{cfg\allowbreak{}.plant\allowbreak{}.b} & $1\times 1$ & true input gain\\
+\texttt{cfg\allowbreak{}.plant\allowbreak{}.d} & $n\times 1$ & true disturbance acceleration\\
+\texttt{cfg\allowbreak{}.plant\allowbreak{}.nd} & $1\times 1$ & true input delay in ticks\\
+\texttt{cfg\allowbreak{}.model\allowbreak{}.n, \allowbreak{}.h, \allowbreak{}.L, \allowbreak{}.vmax, \allowbreak{}.amax} & $1\times 1\text{ each}$ & what the controller designer knows\\
+\texttt{cfg\allowbreak{}.tag\allowbreak{}.rtag, \allowbreak{}.Tmax, \allowbreak{}.dw, \allowbreak{}.m, \allowbreak{}.tau, \allowbreak{}.sigma} & $1\times 1\text{ each}$ & tag game parameters\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Controller settings, from \texttt{controller\_\allowbreak{}settings}.}\label{tab:settings}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{type} & char & \texttt{zero}, \texttt{pid}, \texttt{lqr} or \texttt{mpc}; PD uses \texttt{pid}\\
+\texttt{name} & char & preset name, used in legends and tables\\
+\texttt{Kp, Kd, Ki, antiwindup} & $1\times 1\text{ each}$ & type \texttt{pid}\\
+\texttt{q, r} & $1\times 2,\ 1\times 1$ & types \texttt{lqr} and \texttt{mpc}: one-axis weights\\
+\texttt{N, constrained, tol} & $1\times 1\text{ each}$ & type \texttt{mpc}\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Preset names and values.}\label{tab:presets}\\
+\toprule
+Name & Milestone & Values\\
+\midrule
+\endfirsthead
+\toprule
+Name & Milestone & Values\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{zero} & M1 & no parameters\\
+\texttt{pd} & M2 & wn = 1.5, zeta = 0.9: Kp = 2.25, Kd = 2.70, Ki = 0\\
+\texttt{pid, pid\_\allowbreak{}noaw} & M2 & as \texttt{pd} with Ki = 0.5; anti-windup on, off\\
+\texttt{lqr\_\allowbreak{}ref, lqr\_\allowbreak{}matched} & M3 & q = [1 1]; r = 1.5625, and r = 0.077 * 1.5625\\
+\texttt{lqr\_\allowbreak{}aggressive} & M3 & q = [1 0], r = 0.005\\
+\texttt{mpc\_\allowbreak{}ref, mpc\_\allowbreak{}matched, mpc\_\allowbreak{}aggressive} & M4 & weights as the LQR of the same name; N = 20, constrained\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Controller \texttt{ctrl}, from \texttt{controller\_\allowbreak{}design}.}\label{tab:ctrl}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{type, name} & char & copied from the settings\\
+\texttt{n, h, L, vmax, amax} & $1\times 1\text{ each}$ & copied from \texttt{cfg\allowbreak{}.model}\\
+\texttt{kp, kv} & $1\times 1\text{ each}$ & one-axis gains of any linear law\\
+\texttt{Kp, Kd, Ki, antiwindup} & $1\times 1\text{ each}$ & type \texttt{pid}\\
+\texttt{A, B, Q, R, K, P} & see \cref{sec:lqr} & types \texttt{lqr} and \texttt{mpc}\\
+\texttt{N, constrained, tol, options} &  & type \texttt{mpc}\\
+\texttt{F, G} & $2nN\times 2n,\ 2nN\times nN$ & type \texttt{mpc}: prediction\\
+\texttt{H, W} & $nN\times nN,\ nN\times 2nN$ & type \texttt{mpc}: Hessian, gradient factor\\
+\texttt{lb, ub} & $nN\times 1\text{ each}$ & type \texttt{mpc}: acceleration bounds\\
+\texttt{Acon, SvF} & $2nN\times nN,\ nN\times 2n$ & type \texttt{mpc}: velocity constraint\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{World output \texttt{info}, from \texttt{world\_\allowbreak{}step}.}\label{tab:info}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{ua} & $n\times 1$ & applied command\\
+\texttt{aeff} & $n\times 1$ & realized acceleration, before any wall reset\\
+\texttt{cap\_\allowbreak{}a, cap\_\allowbreak{}v, hit} & $n\times 1 \text{ logical}$ & acceleration cap, velocity cap, wall reset\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Diagnostics \texttt{diag}, from \texttt{controller\_\allowbreak{}step}. Every controller returns every field.}\label{tab:diag}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{uP, uI, uD} & $n\times 1$ & parts of the command; NaN if not used\\
+\texttt{limited} & $n\times 1 \text{ logical}$ & limit predicted by the controller\\
+\texttt{exitflag, iterations, solve\_\allowbreak{}time} & $1\times 1$ & solver results; NaN if not used\\
+\texttt{fallback} & logical & braking fallback was used\\
+\texttt{Xpred} & $2nN\times1$ or [] & predicted states\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Lab test \texttt{test}, from \texttt{lab\_\allowbreak{}test}.}\label{tab:test}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{id, label} & char & for example \texttt{L-5}, and \texttt{L-5 on L-1, b = 0\allowbreak{}.7}\\
+\texttt{x0} & $2\times 1$ & initial state\\
+\texttt{T} & $1\times 1$ & duration in TU\\
+\texttt{xref} & function handle & returns the 2 x 1 reference at time t\\
+\texttt{plant} & struct & only the plant fields that change\\
+\texttt{step} & struct or [] & \texttt{from}, \texttt{to}, \texttt{t0}; empty for L-4 and L-7. For L-3: from 2, to -2, t0 = 3\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Lab log \texttt{log}, from \texttt{run\_\allowbreak{}lab}.}\label{tab:logfields}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{t} & $1\times (K+1)$ & sample times\\
+\texttt{x, xref} & $2n\times (K+1)$ & state; reference (column 1 of what was sent)\\
+\texttt{u, ua, aeff} & $n\times K$ & request, applied command, realized acceleration\\
+\texttt{cap\_\allowbreak{}a, cap\_\allowbreak{}v, hit} & $n\times K \text{ logical}$ & world flags\\
+\texttt{diag} & $1\times K\text{ struct}$ & controller diagnostics\\
+\texttt{K} & $1\times 1$ & number of commands\\
+\texttt{test, cfg, ctrl} & struct & everything needed to repeat the run\\
+\end{longtable}
+\endgroup
+
+\begingroup\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\caption{Match log \texttt{log}, from \texttt{run\_\allowbreak{}match}.}\label{tab:matchlog}\\
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endfirsthead
+\toprule
+Field & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\texttt{C, R} & struct & one per agent: \texttt{x}, \texttt{xref}, \texttt{u}, \texttt{ua}, \texttt{aeff}, \texttt{cap\_\allowbreak{}a}, \texttt{cap\_\allowbreak{}v}, \texttt{hit}, \texttt{diag}\\
+\texttt{t, sep} & $1\times (K+1)$ & sample times, separation\\
+\texttt{aim} & $n\times K$ & chaser's aim point\\
+\texttt{status, K, t\_\allowbreak{}end} & $\text{char},\ 1\times 1,\ 1\times 1$ & result of the match\\
+\texttt{start, cfg, ctrlC, ctrlR} & struct & everything needed to repeat the match\\
+\end{longtable}
+\endgroup
+
+\subsection{M1 files: simulation and zero controller}\label{sec:filesM1}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{setup\_\allowbreak{}project\allowbreak{}.m}}\label{file:setup-project}
+Put every project folder on the MATLAB path.
+
+\begin{lstlisting}
+setup_project()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Add folders to the path\newline{\footnotesize \cref{sec:tree}} & Supplied complete, because it is plumbing and not control. Run it once at the start of every MATLAB session. & \texttt{addpath}, \texttt{fileparts}, \texttt{mfilename}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{config/\allowbreak{}default\_\allowbreak{}config\allowbreak{}.m}}\label{file:default-config}
+Return the baseline configuration for n axes.
+
+\begin{lstlisting}
+cfg = default_config(n)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{n} & scalar & number of axes: 1, 2 or 3\\
+Out & \texttt{cfg} & struct & fields listed in \cref{tab:cfg}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} World\newline{\footnotesize \cref{tab:params}} & Set \texttt{cfg\allowbreak{}.n} and the fields of \texttt{cfg\allowbreak{}.world}: \texttt{L}, \texttt{h}, \texttt{vmax}, \texttt{amax}. & \texttt{struct}\\\addlinespace[3pt]
+\textbf{2.} True plant\newline{\footnotesize \cref{sec:interfaces}, \cref{tab:params}} & Set \texttt{cfg\allowbreak{}.plant}: \texttt{b} = 1, \texttt{d} = zeros of size n x 1, \texttt{nd} = 0. Only the simulated world reads these. & \texttt{zeros}\\\addlinespace[3pt]
+\textbf{3.} Controller model\newline{\footnotesize \cref{sec:interfaces}} & Set \texttt{cfg\allowbreak{}.model}: \texttt{n}, \texttt{h}, \texttt{L}, \texttt{vmax}, \texttt{amax}, copied from the world. This is all a controller designer is allowed to know. Do not copy \texttt{b}, \texttt{d} or \texttt{nd}. & --\\\addlinespace[3pt]
+\textbf{4.} Tag game\newline{\footnotesize \cref{tab:tagparams}} & Set \texttt{cfg\allowbreak{}.tag}: \texttt{rtag}, \texttt{Tmax}, \texttt{dw}, \texttt{m}, \texttt{tau}, \texttt{sigma}. Used from M6 on. & --\\\addlinespace[3pt]
+\textbf{5.} Check\newline{\footnotesize \cref{sec:arch}} & Call \texttt{validate\_\allowbreak{}config(cfg)} before returning. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{validate\_\allowbreak{}config}. \textbf{Checked by:} I-02.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{config/\allowbreak{}validate\_\allowbreak{}config\allowbreak{}.m}}\label{file:validate-config}
+Stop with a clear message if any configuration field is wrong.
+
+\begin{lstlisting}
+validate_config(cfg)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{cfg} & struct & configuration to check\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Sizes\newline{\footnotesize \cref{tab:cfg}} & \texttt{cfg\allowbreak{}.n} is 1, 2 or 3; \texttt{cfg\allowbreak{}.plant\allowbreak{}.d} is n x 1; every other field is a scalar. & \texttt{isscalar}, \texttt{isequal}, \texttt{size}\\\addlinespace[3pt]
+\textbf{2.} Ranges\newline{\footnotesize \cref{tab:params}} & \texttt{L}, \texttt{h}, \texttt{vmax}, \texttt{amax}, \texttt{b}, \texttt{rtag}, \texttt{Tmax}, \texttt{dw} are positive; \texttt{nd} is a non-negative integer; \texttt{m} lies in [0, L); \texttt{tau} is at least 0; \texttt{sigma} is 0 or 1. & \texttt{validateattributes}, \texttt{isfinite}\\\addlinespace[3pt]
+\textbf{3.} Agreement\newline{\footnotesize \cref{sec:interfaces}} & \texttt{cfg\allowbreak{}.model\allowbreak{}.h} equals \texttt{cfg\allowbreak{}.world\allowbreak{}.h} and \texttt{cfg\allowbreak{}.model\allowbreak{}.n} equals \texttt{cfg\allowbreak{}.n}. The other model fields may differ from the world on purpose. & \texttt{error}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}model/\allowbreak{}plant\_\allowbreak{}matrices\allowbreak{}.m}}\label{file:plant-matrices}
+Build the discrete double-integrator model.
+
+\begin{lstlisting}
+[A, B] = plant_matrices(h, n)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{h} & scalar & sample period\\
+In & \texttt{n} & scalar & number of axes\\
+Out & \texttt{A} & $2n\times 2n$ & state matrix\\
+Out & \texttt{B} & $2n\times n$ & input matrix\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} One axis\newline{\footnotesize \cref{eq:model1}} & Write the 2 x 2 matrix \texttt{A1} and the 2 x 1 matrix \texttt{B1}. The first entry of \texttt{B1} is h\^{}2, not h\^{}2/2. & --\\\addlinespace[3pt]
+\textbf{2.} Several axes\newline{\footnotesize \cref{eq:model3}} & Lift both to n axes with a Kronecker product. Positions come first in the state, then velocities. & \texttt{kron}, \texttt{eye}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} W-01, W-02, MPC-01.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}model/\allowbreak{}world\_\allowbreak{}step\allowbreak{}.m}}\label{file:world-step}
+Advance one agent by one tick of the true plant.
+
+\begin{lstlisting}
+[xn, info] = world_step(x, u, cfg)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{x} & $2n\times 1$ & state [p; v]\\
+In & \texttt{u} & $n\times 1$ & acceleration request, after any delay\\
+In & \texttt{cfg} & struct & uses \texttt{cfg\allowbreak{}.world} and \texttt{cfg\allowbreak{}.plant}\\
+Out & \texttt{xn} & $2n\times 1$ & next state\\
+Out & \texttt{info} & struct & fields listed in \cref{tab:info}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Unpack\newline{\footnotesize \cref{sec:model}} & Get n from the length of \texttt{u}. Split \texttt{x} into \texttt{p} and \texttt{v}. & \texttt{numel}\\\addlinespace[3pt]
+\textbf{2.} Limit the command\newline{\footnotesize \cref{sec:worldupdate}, step 1} & Clip \texttt{u} per component to $\pm$ \texttt{amax}. This is the applied command \texttt{info\allowbreak{}.ua}. Set \texttt{info\allowbreak{}.cap\_\allowbreak{}a} where clipping changed the request. & \texttt{min}, \texttt{max}\\\addlinespace[3pt]
+\textbf{3.} Apply the plant and limit velocity\newline{\footnotesize \cref{eq:truth}} & Add h times (b times applied command, plus d) to \texttt{v}, then clip to $\pm$ \texttt{vmax}. Set \texttt{info\allowbreak{}.cap\_\allowbreak{}v} where clipping changed the velocity. & \texttt{min}, \texttt{max}\\\addlinespace[3pt]
+\textbf{4.} Realized acceleration\newline{\footnotesize \cref{sec:worldupdate}, step 3} & Store the velocity change divided by h in \texttt{info\allowbreak{}.aeff}. Do this before the wall rule. & --\\\addlinespace[3pt]
+\textbf{5.} Move\newline{\footnotesize \cref{sec:worldupdate}, step 4} & Advance the position with the new velocity. & --\\\addlinespace[3pt]
+\textbf{6.} Walls\newline{\footnotesize \cref{sec:worldupdate}, step 5} & Where a position lies outside the arena, place it on the wall, zero that velocity component, and set \texttt{info\allowbreak{}.hit}. Leave the other components alone. & \texttt{abs}, \texttt{sign}, logical indexing\\\addlinespace[3pt]
+\textbf{7.} Pack\newline{\footnotesize \cref{sec:model}} & Return \texttt{xn} = [p; v]. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} W-01 to W-12.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}settings\allowbreak{}.m}}\label{file:controller-settings}
+Return the design choices for a named controller. The only file where tuning numbers live.
+
+\begin{lstlisting}
+settings = controller_settings(name)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{name} & char & one of the names in \cref{tab:presets}\\
+Out & \texttt{settings} & struct & fields listed in \cref{tab:settings}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Zero command (M1)\newline{\footnotesize \cref{sec:arch}} & Name \texttt{zero}: only \texttt{type} and \texttt{name} are needed. & \texttt{switch}\\\addlinespace[3pt]
+\textbf{2.} PD and PID (M2)\newline{\footnotesize \cref{eq:pdtune}, \cref{sec:pid}} & Names \texttt{pd}, \texttt{pid}, \texttt{pid\_\allowbreak{}noaw}: compute \texttt{Kp} and \texttt{Kd} from wn and zeta; set \texttt{Ki} and \texttt{antiwindup}. PD is \texttt{Ki} = 0. & --\\\addlinespace[3pt]
+\textbf{3.} LQR (M3)\newline{\footnotesize \cref{sec:lqrref}} & Names \texttt{lqr\_\allowbreak{}ref}, \texttt{lqr\_\allowbreak{}matched}, \texttt{lqr\_\allowbreak{}aggressive}: set \texttt{q} = [position weight, velocity weight] and \texttt{r}. & --\\\addlinespace[3pt]
+\textbf{4.} MPC (M4)\newline{\footnotesize \cref{sec:mpc}, \cref{tab:lab}} & Names \texttt{mpc\_\allowbreak{}ref}, \texttt{mpc\_\allowbreak{}matched}, \texttt{mpc\_\allowbreak{}aggressive}: the same \texttt{q} and \texttt{r} as the matching LQR, plus \texttt{N}, \texttt{constrained} and \texttt{tol}. & --\\\addlinespace[3pt]
+\textbf{5.} Unknown name\newline{\footnotesize \cref{sec:arch}} & Stop with an error that lists the valid names. & \texttt{otherwise}, \texttt{error}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}design\allowbreak{}.m}}\label{file:controller-design}
+Turn settings and the controller model into a ready-to-run controller.
+
+\begin{lstlisting}
+ctrl = controller_design(settings, model)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{settings} & struct & from \texttt{controller\_\allowbreak{}settings}\\
+In & \texttt{model} & struct & \texttt{cfg\allowbreak{}.model}; never the whole \texttt{cfg}\\
+Out & \texttt{ctrl} & struct & fields listed in \cref{tab:ctrl}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Common fields\newline{\footnotesize \cref{tab:ctrl}} & Copy \texttt{type} and \texttt{name} from the settings and \texttt{n}, \texttt{h}, \texttt{L}, \texttt{vmax}, \texttt{amax} from the model. & --\\\addlinespace[3pt]
+\textbf{2.} Dispatch on type\newline{\footnotesize \cref{sec:interfaces}} & \texttt{zero} needs nothing more. \texttt{pid} calls \texttt{design\_\allowbreak{}pid}, \texttt{lqr} calls \texttt{design\_\allowbreak{}lqr}, \texttt{mpc} calls \texttt{design\_\allowbreak{}mpc}. Add each case when its milestone starts. & \texttt{switch}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{design\_\allowbreak{}pid}, \texttt{design\_\allowbreak{}lqr}, \texttt{design\_\allowbreak{}mpc}. \textbf{Checked by:} I-03.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}init\allowbreak{}.m}}\label{file:controller-init}
+Create fresh controller memory at the start of a run.
+
+\begin{lstlisting}
+mem = controller_init(ctrl)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & from \texttt{controller\_\allowbreak{}design}\\
+Out & \texttt{mem} & struct & \texttt{z} (n x 1) for PID; \texttt{Uprev} (nN x 1) for MPC; no fields otherwise\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Memory by type\newline{\footnotesize \cref{sec:arch}} & Return zeros of the right size for PID and MPC, and an empty struct for the others. & \texttt{switch}, \texttt{struct}, \texttt{zeros}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} I-01, PID-08.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}controller\_\allowbreak{}step\allowbreak{}.m}}\label{file:controller-step}
+The one call every loop uses, whatever the controller.
+
+\begin{lstlisting}
+[u, mem, diag] = controller_step(ctrl, x, xref, opp, mem)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & from \texttt{controller\_\allowbreak{}design}\\
+In & \texttt{x} & $2n\times 1$ & measured state now\\
+In & \texttt{xref} & $2n\times M$ & column 1 is t\_k, column j+1 is t\_(k+j); M = 1 means held\\
+In & \texttt{opp} & struct or [] & opponent data, [] throughout this guide\\
+In & \texttt{mem} & struct & memory from the last tick\\
+Out & \texttt{u} & $n\times 1$ & request, not clipped\\
+Out & \texttt{mem} & struct & updated memory\\
+Out & \texttt{diag} & struct & fields listed in \cref{tab:diag}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Default diagnostics\newline{\footnotesize \cref{tab:diag}} & Fill every field of \texttt{diag} with NaN or false first, so that all controllers return the same fields and logs can be stacked. & \texttt{nan}, \texttt{false}\\\addlinespace[3pt]
+\textbf{2.} Dispatch on type\newline{\footnotesize \cref{sec:interfaces}} & \texttt{zero} returns zeros. \texttt{pid}, \texttt{lqr} and \texttt{mpc} call \texttt{step\_\allowbreak{}pid}, \texttt{step\_\allowbreak{}lqr} and \texttt{step\_\allowbreak{}mpc}, passing \texttt{diag} in and out. & \texttt{switch}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{step\_\allowbreak{}pid}, \texttt{step\_\allowbreak{}lqr}, \texttt{step\_\allowbreak{}mpc}. \textbf{Checked by:} I-04.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}sim/\allowbreak{}delay\_\allowbreak{}buffer\allowbreak{}.m}}\label{file:delay-buffer}
+Hold requests back by a fixed number of ticks.
+
+\begin{lstlisting}
+[ud, buf] = delay_buffer(u, buf)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{u} & $n\times 1$ & newest request\\
+In & \texttt{buf} & $n\times nd$ & waiting requests, oldest first; n x 0 for no delay\\
+Out & \texttt{ud} & $n\times 1$ & request to apply now\\
+Out & \texttt{buf} & $n\times nd$ & updated buffer\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Push and pop\newline{\footnotesize \cref{sec:worldupdate}} & Append \texttt{u} as the last column, take the first column as \texttt{ud}, and drop it. With an empty buffer the request passes straight through, with no special case. & horizontal concatenation, \texttt{end}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} W-13.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}sim/\allowbreak{}lab\_\allowbreak{}test\allowbreak{}.m}}\label{file:lab-test}
+Return one lab test as data.
+
+\begin{lstlisting}
+test = lab_test(id, base, value)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{id} & char & \texttt{L-1} to \texttt{L-8}\\
+In & \texttt{base} & char & L-5 and L-6 only: \texttt{L-1} or \texttt{L-2}\\
+In & \texttt{value} & scalar & L-5: input gain b; L-6: delay nd\\
+Out & \texttt{test} & struct & fields listed in \cref{tab:test}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Defaults\newline{\footnotesize \cref{tab:test}} & Start at rest at 0 with no plant changes, so each case sets only what differs. & \texttt{struct}\\\addlinespace[3pt]
+\textbf{2.} Steps: L-1, L-2, L-8\newline{\footnotesize \cref{tab:lab}} & Constant reference. L-8 has the same motion as L-2; its weights come from the settings. & function handles, \texttt{@(t)}\\\addlinespace[3pt]
+\textbf{3.} Reversal: L-3\newline{\footnotesize \cref{tab:lab}} & Reference changes at t = 3. Compare against 3 minus a small tolerance, because k*h is not exact. & --\\\addlinespace[3pt]
+\textbf{4.} Disturbance: L-4\newline{\footnotesize \cref{tab:lab}} & Hold 0 and set \texttt{test\allowbreak{}.plant\allowbreak{}.d}. & --\\\addlinespace[3pt]
+\textbf{5.} Wrong plant and delay: L-5, L-6\newline{\footnotesize \cref{tab:lab}} & Call \texttt{lab\_\allowbreak{}test(base)}, then set \texttt{plant\allowbreak{}.b} or \texttt{plant\allowbreak{}.nd} and run for 40 TU. & \texttt{recursion}\\\addlinespace[3pt]
+\textbf{6.} Ramp: L-7\newline{\footnotesize \cref{tab:lab}} & Reference position moves at 0.4 LU/TU. The reference velocity stays zero. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} E-01.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}sim/\allowbreak{}run\_\allowbreak{}lab\allowbreak{}.m}}\label{file:run-lab}
+Run one controller through one lab test and return the log.
+
+\begin{lstlisting}
+log = run_lab(cfg, ctrl, test, opts)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{cfg} & struct & configuration\\
+In & \texttt{ctrl} & struct & from \texttt{controller\_\allowbreak{}design}\\
+In & \texttt{test} & struct & from \texttt{lab\_\allowbreak{}test}\\
+In & \texttt{opts} & struct & optional; \texttt{opts\allowbreak{}.preview} true sends future references\\
+Out & \texttt{log} & struct & fields listed in \cref{tab:logfields}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Apply plant changes\newline{\footnotesize \cref{tab:lab}} & Copy the fields of \texttt{test\allowbreak{}.plant} over \texttt{cfg\allowbreak{}.plant} in a local copy, then validate. \texttt{ctrl} is already built and must not change. & \texttt{fieldnames}, dynamic field names, \texttt{nargin}\\\addlinespace[3pt]
+\textbf{2.} Prepare\newline{\footnotesize \cref{sec:arch}} & Number of ticks K = \texttt{round(T/\allowbreak{}h)}. Preallocate every log field. Fresh memory from \texttt{controller\_\allowbreak{}init}. Delay buffer: n x nd zeros. & \texttt{round}, \texttt{zeros}, \texttt{nan}\\\addlinespace[3pt]
+\textbf{3.} Reference for this tick\newline{\footnotesize \cref{sec:interfaces}, \cref{sec:preview}} & One column, or N + 1 columns when \texttt{opts\allowbreak{}.preview} is true. Compute time as (k-1)*h from the tick index; do not accumulate it. & --\\\addlinespace[3pt]
+\textbf{4.} Controller\newline{\footnotesize \cref{sec:interfaces}} & Call \texttt{controller\_\allowbreak{}step} with \texttt{opp} = []. & --\\\addlinespace[3pt]
+\textbf{5.} Delay buffer\newline{\footnotesize \cref{sec:worldupdate}} & Pass the request through \texttt{delay\_\allowbreak{}buffer}. & --\\\addlinespace[3pt]
+\textbf{6.} World\newline{\footnotesize \cref{sec:worldupdate}} & Call \texttt{world\_\allowbreak{}step} with the delayed request. & --\\\addlinespace[3pt]
+\textbf{7.} Log\newline{\footnotesize \cref{tab:logfields}} & Store states at sample k+1 and everything else at interval k. Store the reference at all K+1 samples. & --\\\addlinespace[3pt]
+\textbf{8.} Metadata\newline{\footnotesize \cref{tab:log}} & After the loop, store the test, the configuration used, and the controller. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{validate\_\allowbreak{}config}, \texttt{controller\_\allowbreak{}init}, \texttt{controller\_\allowbreak{}step}, \texttt{delay\_\allowbreak{}buffer}, \texttt{world\_\allowbreak{}step}. \textbf{Checked by:} I-01, I-02, I-05.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}world\allowbreak{}.m}}\label{file:test-world}
+World model tests.
+
+\begin{lstlisting}
+tests = test_world()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: W-01 to W-13.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+W-13 & Feed the three requests through delay\_buffer, starting from zeros(1, 2), and pass each result to world\_step.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}integration\allowbreak{}.m}}\label{file:test-integration}
+Integration tests.
+
+\begin{lstlisting}
+tests = test_integration()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: I-01 to I-05.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+I-02 & Build a test struct by hand for each n: x0 = zeros(2n, 1), xref returning zeros(2n, 1), T = 30.\\
+I-03 & Compare the two ctrl structs with isequal.\\
+I-05 & Build a test struct by hand with x0 = [0; 0.5] and T = 1.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\subsection{M2 files: PD and PID}\label{sec:filesM2}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}design\_\allowbreak{}pid\allowbreak{}.m}}\label{file:design-pid}
+Add PD or PID gains to the controller.
+
+\begin{lstlisting}
+ctrl = design_pid(ctrl, settings)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & common fields already set\\
+In & \texttt{settings} & struct & \texttt{Kp}, \texttt{Kd}, \texttt{Ki}, \texttt{antiwindup}\\
+Out & \texttt{ctrl} & struct & gains added, plus \texttt{kp} and \texttt{kv} for the predictions\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Copy gains\newline{\footnotesize \cref{eq:pid}} & Copy the four settings. Also set \texttt{kp} = \texttt{Kp} and \texttt{kv} = \texttt{Kd}, so that every linear law exposes the same two names. & --\\\addlinespace[3pt]
+\textbf{2.} Stability check\newline{\footnotesize \cref{eq:pdstable}, \cref{eq:pidbound}} & Warn, do not stop, if the gains lie outside the stable region of the unsaturated loop. & \texttt{warning}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} PD-06, PID-03.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}step\_\allowbreak{}pid\allowbreak{}.m}}\label{file:step-pid}
+PD and PID control law with anti-windup. PD is the case Ki = 0.
+
+\begin{lstlisting}
+[u, mem, diag] = step_pid(ctrl, x, xref, mem, diag)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & gains and limits\\
+In & \texttt{x} & $2n\times 1$ & measured state\\
+In & \texttt{xref} & $2n\times M$ & only column 1 is used\\
+In & \texttt{mem} & struct & \texttt{mem\allowbreak{}.z}, the accumulator\\
+In & \texttt{diag} & struct & defaults from \texttt{controller\_\allowbreak{}step}\\
+Out & \texttt{u} & $n\times 1$ & request, not clipped\\
+Out & \texttt{mem} & struct & updated accumulator\\
+Out & \texttt{diag} & struct & \texttt{uP}, \texttt{uI}, \texttt{uD}, \texttt{limited} filled\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Errors\newline{\footnotesize \cref{eq:pd}} & Position and velocity error, both reference minus measured. & --\\\addlinespace[3pt]
+\textbf{2.} Three parts of the command\newline{\footnotesize \cref{eq:pid}} & Compute P, I and D parts separately and store them in \texttt{diag}. Use the stored \texttt{mem\allowbreak{}.z}, not an updated one. Add them to get \texttt{u}. & --\\\addlinespace[3pt]
+\textbf{3.} Is an axis limited?\newline{\footnotesize \cref{eq:aw}} & Call \texttt{predict\_\allowbreak{}limits}. Store the result in \texttt{diag\allowbreak{}.limited}. & --\\\addlinespace[3pt]
+\textbf{4.} Update the accumulator\newline{\footnotesize \cref{eq:pidint}, \cref{eq:aw}} & Integrate the position error on each axis, except where \texttt{antiwindup} is on, the axis is limited, and error times command is positive. & logical indexing\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{predict\_\allowbreak{}limits}. \textbf{Checked by:} PD-01 to PD-03, PID-01, PID-06, PID-07.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}predict\_\allowbreak{}limits\allowbreak{}.m}}\label{file:predict-limits}
+Predict, from the controller's own model, whether a limit will act.
+
+\begin{lstlisting}
+limited = predict_limits(ctrl, x, u)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & uses \texttt{h}, \texttt{L}, \texttt{vmax}, \texttt{amax}\\
+In & \texttt{x} & $2n\times 1$ & measured state\\
+In & \texttt{u} & $n\times 1$ & request\\
+Out & \texttt{limited} & $n\times 1 \text{ logical}$ & true where a limit will act\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Acceleration cap\newline{\footnotesize \cref{eq:aw}} & True where the request exceeds \texttt{amax} in size. & \texttt{abs}\\\addlinespace[3pt]
+\textbf{2.} Velocity cap\newline{\footnotesize \cref{eq:aw}} & Clip the request, predict the next velocity with the model, and compare with \texttt{vmax}. & \texttt{min}, \texttt{max}\\\addlinespace[3pt]
+\textbf{3.} Wall\newline{\footnotesize \cref{eq:aw}} & True where the agent is on a wall and the request points outward. & \texttt{sign}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} PID-09.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{analysis/\allowbreak{}lab\_\allowbreak{}metrics\allowbreak{}.m}}\label{file:lab-metrics}
+Compute the lab metrics from one log.
+
+\begin{lstlisting}
+m = lab_metrics(log)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{log} & struct & from \texttt{run\_\allowbreak{}lab}\\
+Out & \texttt{m} & struct & \texttt{overshoot}, \texttt{ts}, \texttt{Ju}, \texttt{peak}, \texttt{steady}, \texttt{ticks\_\allowbreak{}a}, \texttt{ticks\_\allowbreak{}v}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Normalized response\newline{\footnotesize \cref{sec:labmetrics}} & Use \texttt{log\allowbreak{}.test\allowbreak{}.step}: from, to, and start time t0. Keep samples from t0 on. If the test has no step, leave \texttt{overshoot} and \texttt{ts} as NaN. & \texttt{isempty}\\\addlinespace[3pt]
+\textbf{2.} Overshoot\newline{\footnotesize \cref{tab:labmetrics}} & In percent of the step, never negative. & \texttt{max}\\\addlinespace[3pt]
+\textbf{3.} Settling time\newline{\footnotesize \cref{tab:labmetrics}} & Find the last sample outside the 2\% band; the answer is the next sample time, minus t0. NaN if the last sample is outside. & \texttt{find}\\\addlinespace[3pt]
+\textbf{4.} Effort and peak request\newline{\footnotesize \cref{tab:labmetrics}} & Effort uses the applied command \texttt{ua}; peak uses the request \texttt{u}. Sum effort over axes. & \texttt{sum}, \texttt{abs}\\\addlinespace[3pt]
+\textbf{5.} Steady error and cap counts\newline{\footnotesize \cref{tab:labmetrics}} & Reference minus position at the last sample; number of ticks with each flag set. & \texttt{nnz}, \texttt{any}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} E-03.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{analysis/\allowbreak{}loop\_\allowbreak{}margins\allowbreak{}.m}}\label{file:loop-margins}
+Phase, delay and gain margins of the unsaturated loop.
+
+\begin{lstlisting}
+[pm, wc, dm, grange] = loop_margins(kp, kv, Ki, h)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{kp, kv, Ki} & scalars & gains; \texttt{Ki} = 0 for PD and LQR\\
+In & \texttt{h} & scalar & sample period\\
+Out & \texttt{pm} & scalar & phase margin, degrees\\
+Out & \texttt{wc} & scalar & crossover frequency, rad/TU\\
+Out & \texttt{dm} & scalar & delay margin, ticks\\
+Out & \texttt{grange} & $1\times 2$ & stable gain factors [low, high]\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Loop gain on a frequency grid\newline{\footnotesize \cref{eq:loopgain}} & Evaluate at z = exp(j w h) for w from near 0 to pi/h. Use a fine grid. & \texttt{linspace}, \texttt{exp}, element-wise operators\\\addlinespace[3pt]
+\textbf{2.} Crossover\newline{\footnotesize \cref{sec:margins}} & Find where the magnitude falls through 1. & \texttt{abs}, \texttt{find}\\\addlinespace[3pt]
+\textbf{3.} Phase and delay margin\newline{\footnotesize \cref{sec:margins}} & Phase margin from the angle at crossover, wrapped to [0, 360) after adding 180. Convert to radians for the delay margin. & \texttt{angle}, \texttt{mod}\\\addlinespace[3pt]
+\textbf{4.} Gain range\newline{\footnotesize \cref{eq:gainrange}, \cref{eq:pidbound}} & Use the closed form when \texttt{Ki} = 0. For PID find both ends by checking the roots of the characteristic polynomial, with all three gains scaled by g. & \texttt{roots}, \texttt{abs}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} PD-08, PID-11, LQR-08.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{analysis/\allowbreak{}plot\_\allowbreak{}lab\allowbreak{}.m}}\label{file:plot-lab}
+Three stacked panels: position, velocity, applied command.
+
+\begin{lstlisting}
+fig = plot_lab(logs, names)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{logs} & cell array & up to three logs of the same test\\
+In & \texttt{names} & cell array & legend text\\
+Out & \texttt{fig} & figure handle & \\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Layout\newline{\footnotesize \cref{sec:style}, \cref{fig:mintime}} & Three tiles sharing one time axis. & \texttt{tiledlayout}, \texttt{nexttile}, \texttt{linkaxes}\\\addlinespace[3pt]
+\textbf{2.} Position\newline{\footnotesize \cref{fig:mintime}} & One line per log, plus the reference as a dotted line. & \texttt{plot}, \texttt{hold}\\\addlinespace[3pt]
+\textbf{3.} Velocity\newline{\footnotesize \cref{fig:mintime}} & Add dashed lines at $\pm$ \texttt{vmax}. & \texttt{yline}\\\addlinespace[3pt]
+\textbf{4.} Applied command\newline{\footnotesize \cref{sec:dataconv}} & Draw as steps, because each command is held for one tick. Add dashed lines at $\pm$ \texttt{amax}. & \texttt{stairs}, \texttt{yline}\\\addlinespace[3pt]
+\textbf{5.} Labels\newline{\footnotesize \cref{sec:style}} & Axis labels with units, legend, and the test ID in the title. & \texttt{xlabel}, \texttt{ylabel}, \texttt{legend}, \texttt{title}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{scripts/\allowbreak{}run\_\allowbreak{}controller\_\allowbreak{}lab\allowbreak{}.m}}\label{file:run-controller-lab}
+Work bench: one controller through every lab test. Reused in M3 and M4.
+
+This is a script, with no inputs or outputs.
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Choose the controller\newline{\footnotesize \cref{tab:presets}} & Set one name at the top. This is the only line that changes between controllers. & --\\\addlinespace[3pt]
+\textbf{2.} Build\newline{\footnotesize \cref{sec:arch}} & Run \texttt{setup\_\allowbreak{}project}, then get the configuration for n = 1, the settings, and the controller. & --\\\addlinespace[3pt]
+\textbf{3.} Predictions\newline{\footnotesize \cref{sec:predictions}, \cref{sec:margins}} & Print the L-4 offset, the L-7 lag and the delay margin before any test runs. & \texttt{fprintf}\\\addlinespace[3pt]
+\textbf{4.} Run L-1 to L-4 and L-7\newline{\footnotesize \cref{tab:lab}} & Loop over the test IDs; store logs and metrics. & cell arrays\\\addlinespace[3pt]
+\textbf{5.} Run L-5 and L-6\newline{\footnotesize \cref{tab:lab}} & Loop over both base tests and every value. & --\\\addlinespace[3pt]
+\textbf{6.} Compare\newline{\footnotesize \cref{sec:compare}} & Print predictions beside results. Plot L-1 and L-2. & \texttt{table}, \texttt{disp}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{setup\_\allowbreak{}project}, \texttt{default\_\allowbreak{}config}, \texttt{controller\_\allowbreak{}settings}, \texttt{controller\_\allowbreak{}design}, \texttt{lab\_\allowbreak{}test}, \texttt{run\_\allowbreak{}lab}, \texttt{lab\_\allowbreak{}metrics}, \texttt{loop\_\allowbreak{}margins}, \texttt{plot\_\allowbreak{}lab}. \textbf{Checked by:} PD-07, PID-04, PID-05, PID-10.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}pd\allowbreak{}.m}}\label{file:test-pd}
+PD tests.
+
+\begin{lstlisting}
+tests = test_pd()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: PD-01 to PD-09.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+PD-04 & Use plant\_matrices(0.1, 1) and eig.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}pid\allowbreak{}.m}}\label{file:test-pid}
+PID tests.
+
+\begin{lstlisting}
+tests = test_pid()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: PID-01 to PID-11.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+PID-08 & Run L-4 twice with run\_lab; the first logged uI of each run must be zero.\\
+PID-09 & Run L-2 and compare diag.limited with cap\_a or cap\_v on every tick.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\subsection{M3 files: LQR}\label{sec:filesM3}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}design\_\allowbreak{}lqr\allowbreak{}.m}}\label{file:design-lqr}
+Compute the LQR gain once per configuration.
+
+\begin{lstlisting}
+ctrl = design_lqr(ctrl, settings)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & common fields already set\\
+In & \texttt{settings} & struct & \texttt{q} (1 x 2) and \texttt{r}\\
+Out & \texttt{ctrl} & struct & adds \texttt{A}, \texttt{B}, \texttt{Q}, \texttt{R}, \texttt{K}, \texttt{P}, \texttt{kp}, \texttt{kv}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Model\newline{\footnotesize \cref{eq:model3}} & Call \texttt{plant\_\allowbreak{}matrices} with the model values. & --\\\addlinespace[3pt]
+\textbf{2.} Weights\newline{\footnotesize \cref{eq:lqrcost}} & Lift the one-axis weights to n axes so that every axis is treated the same. & \texttt{kron}, \texttt{diag}, \texttt{eye}\\\addlinespace[3pt]
+\textbf{3.} Riccati solution and gain\newline{\footnotesize \cref{eq:lqrgain}, \cref{eq:dare}} & Use \texttt{dlqr}, or \texttt{riccati\_\allowbreak{}iteration} without the toolbox. Check that \texttt{K} is n x 2n. & \texttt{dlqr}\\\addlinespace[3pt]
+\textbf{4.} Position and velocity gains\newline{\footnotesize \cref{sec:predictions}} & Read \texttt{kp} and \texttt{kv} from the first row of \texttt{K}: columns 1 and n+1. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{plant\_\allowbreak{}matrices}, \texttt{riccati\_\allowbreak{}iteration}. \textbf{Checked by:} LQR-01, LQR-02, LQR-04, LQR-10.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}riccati\_\allowbreak{}iteration\allowbreak{}.m}}\label{file:riccati-iteration}
+Solve the Riccati equation by iteration, in base MATLAB.
+
+\begin{lstlisting}
+[K, P, iters] = riccati_iteration(A, B, Q, R, tol)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{A, B} & $2n\times 2n,\ 2n\times n$ & model\\
+In & \texttt{Q, R} & $2n\times 2n,\ n\times n$ & weights\\
+In & \texttt{tol} & scalar & stop when no element of \texttt{P} changes by more than this\\
+Out & \texttt{K} & $n\times 2n$ & gain\\
+Out & \texttt{P} & $2n\times 2n$ & Riccati solution\\
+Out & \texttt{iters} & scalar & iterations used\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Start\newline{\footnotesize \cref{app:lqr}} & Begin from \texttt{P} = \texttt{Q}. & --\\\addlinespace[3pt]
+\textbf{2.} Iterate\newline{\footnotesize \cref{eq:dare}} & Apply the right-hand side repeatedly. Solve the linear system; do not call \texttt{inv}. Set a maximum count and stop with an error if it is reached. & mldivide (backslash), \texttt{while}\\\addlinespace[3pt]
+\textbf{3.} Clean up and gain\newline{\footnotesize \cref{eq:lqrgain}} & Symmetrize \texttt{P}, then compute \texttt{K}. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} LQR-03, LQR-05.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}step\_\allowbreak{}lqr\allowbreak{}.m}}\label{file:step-lqr}
+LQR control law.
+
+\begin{lstlisting}
+[u, diag] = step_lqr(ctrl, x, xref, diag)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & uses \texttt{K}\\
+In & \texttt{x} & $2n\times 1$ & measured state\\
+In & \texttt{xref} & $2n\times M$ & only column 1 is used\\
+In & \texttt{diag} & struct & defaults\\
+Out & \texttt{u} & $n\times 1$ & request, not clipped\\
+Out & \texttt{diag} & struct & \texttt{uP} and \texttt{uD} filled\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Error\newline{\footnotesize \cref{eq:errdyn}} & Measured minus reference. This is the opposite sign to PID. & --\\\addlinespace[3pt]
+\textbf{2.} Command\newline{\footnotesize \cref{eq:lqrgain}} & Apply the gain with its minus sign. Store the position and velocity contributions in \texttt{diag}. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} LQR-06, LQR-07.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{analysis/\allowbreak{}match\_\allowbreak{}effort\allowbreak{}.m}}\label{file:match-effort}
+Find the scale on R that gives LQR the same L-1 effort as PD.
+
+\begin{lstlisting}
+[scale, Ju] = match_effort(cfg, r0, target, tol)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{cfg} & struct & configuration, n = 1\\
+In & \texttt{r0} & scalar & reference input weight, 1/amax\^{}2\\
+In & \texttt{target} & scalar & PD effort in L-1\\
+In & \texttt{tol} & scalar & relative tolerance, 0.01\\
+Out & \texttt{scale} & scalar & factor on \texttt{r0}\\
+Out & \texttt{Ju} & scalar & effort reached\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Effort for one scale\newline{\footnotesize \cref{sec:fair}} & Design an LQR with r = scale * r0, run L-1 and read \texttt{Ju}. A local function keeps the loop short. & local functions\\\addlinespace[3pt]
+\textbf{2.} Bracket\newline{\footnotesize \cref{sec:fair}} & Start from scales 0.001 and 1. Check that the target lies between their efforts. A smaller scale means more effort. & \texttt{assert}\\\addlinespace[3pt]
+\textbf{3.} Bisect\newline{\footnotesize \cref{sec:fair}} & Halve the interval in log scale until the effort is within \texttt{tol}. Copy the result into \texttt{controller\_\allowbreak{}settings}. & \texttt{sqrt}, \texttt{while}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{controller\_\allowbreak{}settings}, \texttt{controller\_\allowbreak{}design}, \texttt{lab\_\allowbreak{}test}, \texttt{run\_\allowbreak{}lab}, \texttt{lab\_\allowbreak{}metrics}. \textbf{Checked by:} LQR-09.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}lqr\allowbreak{}.m}}\label{file:test-lqr}
+LQR tests.
+
+\begin{lstlisting}
+tests = test_lqr()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: LQR-01 to LQR-10.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+LQR-09 & Compare lab\_metrics(...).Ju for the presets pd and lqr\_matched.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\subsection{M4 files: MPC}\label{sec:filesM4}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}prediction\_\allowbreak{}matrices\allowbreak{}.m}}\label{file:prediction-matrices}
+Build the condensed prediction matrices.
+
+\begin{lstlisting}
+[F, G] = prediction_matrices(A, B, N)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{A, B} & $2n\times 2n,\ 2n\times n$ & model\\
+In & \texttt{N} & scalar & horizon in ticks\\
+Out & \texttt{F} & $2nN\times 2n$ & effect of the current state\\
+Out & \texttt{G} & $2nN\times nN$ & effect of the inputs\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Sizes\newline{\footnotesize \cref{eq:pred}} & Read 2n and n from \texttt{B}. Preallocate both matrices. & \texttt{size}, \texttt{zeros}\\\addlinespace[3pt]
+\textbf{2.} Build F\newline{\footnotesize \cref{eq:pred}} & Block row i is A\^{}i. Reuse the previous power rather than recomputing it. & \texttt{for}, block indexing\\\addlinespace[3pt]
+\textbf{3.} Build G\newline{\footnotesize \cref{eq:pred}} & Block (i, j) is A\^{}(i-j) B for j $\le$ i and zero otherwise. & nested for\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} MPC-01, MPC-02, MPC-03.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}design\_\allowbreak{}mpc\allowbreak{}.m}}\label{file:design-mpc}
+Precompute every MPC matrix that does not change between ticks.
+
+\begin{lstlisting}
+ctrl = design_mpc(ctrl, settings)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & common fields already set\\
+In & \texttt{settings} & struct & \texttt{q}, \texttt{r}, \texttt{N}, \texttt{constrained}, \texttt{tol}\\
+Out & \texttt{ctrl} & struct & all LQR fields, plus the MPC fields of \cref{tab:ctrl}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} LQR part\newline{\footnotesize \cref{sec:terminal}} & Call \texttt{design\_\allowbreak{}lqr}. Its \texttt{P} is the terminal weight, and its \texttt{K} is needed for the equivalence test. & --\\\addlinespace[3pt]
+\textbf{2.} Prediction\newline{\footnotesize \cref{eq:pred}} & Call \texttt{prediction\_\allowbreak{}matrices}; store \texttt{N}, \texttt{F}, \texttt{G}. & --\\\addlinespace[3pt]
+\textbf{3.} Stacked weights\newline{\footnotesize \cref{sec:mpccost}} & \texttt{Qbar} has \texttt{Q} on the first N-1 diagonal blocks and \texttt{P} on the last. \texttt{Rbar} has \texttt{R} on all N. & \texttt{kron}, \texttt{blkdiag}\\\addlinespace[3pt]
+\textbf{4.} Hessian and gradient factor\newline{\footnotesize \cref{eq:qp}} & Form \texttt{H} and symmetrize it. Store \texttt{W} = 2 G' Qbar, so each tick needs only one product. & --\\\addlinespace[3pt]
+\textbf{5.} Constraints\newline{\footnotesize \cref{eq:vcon}} & Bounds \texttt{lb} and \texttt{ub} for acceleration. Matrix \texttt{Acon} for velocity, and \texttt{SvF} to update its right-hand side. & \texttt{repmat}, \texttt{kron}\\\addlinespace[3pt]
+\textbf{6.} Solver options\newline{\footnotesize \cref{sec:mpcfail}} & Create the options once: display off, tolerances from \texttt{tol}. & \texttt{optimoptions}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{design\_\allowbreak{}lqr}, \texttt{prediction\_\allowbreak{}matrices}. \textbf{Checked by:} MPC-03, MPC-04.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}controllers/\allowbreak{}step\_\allowbreak{}mpc\allowbreak{}.m}}\label{file:step-mpc}
+Solve the QP for this tick and return its first move.
+
+\begin{lstlisting}
+[u, mem, diag] = step_mpc(ctrl, x, xref, mem, diag)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{ctrl} & struct & all matrices\\
+In & \texttt{x} & $2n\times 1$ & measured state\\
+In & \texttt{xref} & $2n\times M$ & columns 2 to N+1 are used; the last column is repeated if fewer are given\\
+In & \texttt{mem} & struct & \texttt{Uprev}\\
+In & \texttt{diag} & struct & defaults\\
+Out & \texttt{u} & $n\times 1$ & first move\\
+Out & \texttt{mem} & struct & \texttt{Uprev} replaced by the new solution\\
+Out & \texttt{diag} & struct & solver fields and \texttt{Xpred} filled\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Stack the reference\newline{\footnotesize \cref{sec:preview}} & Build \texttt{Xr} (2nN x 1) from columns 2 to N+1. Column 1 is now and is not used unless it is the only one. & \texttt{min}, \texttt{reshape}\\\addlinespace[3pt]
+\textbf{2.} Linear term\newline{\footnotesize \cref{eq:qp}} & Compute \texttt{f} from \texttt{W}, \texttt{F}, \texttt{x} and \texttt{Xr}. & --\\\addlinespace[3pt]
+\textbf{3.} Unconstrained solve\newline{\footnotesize \cref{sec:terminal}} & When \texttt{constrained} is false, solve with backslash. Write and test this before the next section. & mldivide (backslash)\\\addlinespace[3pt]
+\textbf{4.} Constrained solve\newline{\footnotesize \cref{eq:vcon}} & Update the velocity right-hand side from \texttt{SvF} and \texttt{x}, then call the solver. Time only the solver call. & \texttt{quadprog}, \texttt{tic}, \texttt{toc}\\\addlinespace[3pt]
+\textbf{5.} Accept or fall back\newline{\footnotesize \cref{sec:mpcfail}} & Accept only if the exit flag is positive, all entries are finite and the constraints hold within \texttt{tol}. Otherwise brake, and set \texttt{diag\allowbreak{}.fallback}. & \texttt{isfinite}, \texttt{all}\\\addlinespace[3pt]
+\textbf{6.} Return the first move\newline{\footnotesize \cref{sec:mpccost}} & \texttt{u} is the first n entries of \texttt{U}. Store the solution in \texttt{mem\allowbreak{}.Uprev} and the predicted states in \texttt{diag\allowbreak{}.Xpred}. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} MPC-05 to MPC-11.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}mpc\allowbreak{}.m}}\label{file:test-mpc}
+MPC tests.
+
+\begin{lstlisting}
+tests = test_mpc()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: MPC-01 to MPC-11.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+MPC-05 & Set settings.constrained to false before controller\_design.\\
+MPC-09 & Raise ctrl.lb above ctrl.ub so that the QP has no solution.\\
+MPC-10 & Set constrained to false and send N + 1 reference columns to controller\_step.\\
+MPC-11 & As MPC-10, with every reference column equal to the first.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\subsection{M5 files: lab comparison}\label{sec:filesM5}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{scripts/\allowbreak{}run\_\allowbreak{}lab\_\allowbreak{}comparison\allowbreak{}.m}}\label{file:run-lab-comparison}
+The main result: every controller, every test, one table.
+
+This is a script, with no inputs or outputs.
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Controllers\newline{\footnotesize \cref{sec:compare}} & List the five designs: \texttt{pd}, \texttt{pid}, \texttt{lqr\_\allowbreak{}ref}, \texttt{lqr\_\allowbreak{}matched}, \texttt{mpc\_\allowbreak{}matched}. & --\\\addlinespace[3pt]
+\textbf{2.} Margins\newline{\footnotesize \cref{sec:margins}} & Compute them for the linear laws. MPC uses the LQR values. & --\\\addlinespace[3pt]
+\textbf{3.} Run L-1 to L-7\newline{\footnotesize \cref{tab:lab}} & Nested loop over controllers and tests, including every L-5 and L-6 variant. Save each log. & \texttt{save}, \texttt{fullfile}\\\addlinespace[3pt]
+\textbf{4.} Run L-8\newline{\footnotesize \cref{tab:lab}} & Use \texttt{lqr\_\allowbreak{}aggressive}, and \texttt{mpc\_\allowbreak{}aggressive} with N = 5, 10 and 20. & --\\\addlinespace[3pt]
+\textbf{5.} Preview runs\newline{\footnotesize \cref{sec:preview}} & Repeat L-3 and L-7 for MPC with \texttt{opts\allowbreak{}.preview} true. Label them clearly: this MPC was told more. & --\\\addlinespace[3pt]
+\textbf{6.} Results table\newline{\footnotesize \cref{tab:labresults}} & One row per controller, test and variant. Write it to \texttt{results/\allowbreak{}lab\_\allowbreak{}results\allowbreak{}.csv}. & \texttt{table}, \texttt{writetable}\\\addlinespace[3pt]
+\textbf{7.} Figures\newline{\footnotesize \cref{sec:style}} & L-2 for PD, LQR and MPC; L-2 for PID with and without anti-windup; L-8 for LQR and MPC. Export to \texttt{results/\allowbreak{}}. & \texttt{plot\_\allowbreak{}lab}, \texttt{exportgraphics}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} the files used by \texttt{run\_\allowbreak{}controller\_\allowbreak{}lab}. \textbf{Checked by:} E-01, E-03, E-04, E-05.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{analysis/\allowbreak{}animate\_\allowbreak{}lab\allowbreak{}.m}}\label{file:animate-lab}
+Animate the seeker on its line above the three plots.
+
+\begin{lstlisting}
+animate_lab(log, filename)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{log} & struct & from \texttt{run\_\allowbreak{}lab}, n = 1\\
+In & \texttt{filename} & char & video file, or empty to show only\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Scene\newline{\footnotesize \cref{fig:axis}, \cref{tab:style}} & Draw the line, the walls, the target outline and the seeker. Create each object once. & \texttt{rectangle}, \texttt{plot}, axis equal\\\addlinespace[3pt]
+\textbf{2.} Plots\newline{\footnotesize \cref{fig:mintime}} & Position, velocity and applied command below the scene, with a vertical time marker. & \texttt{tiledlayout}, \texttt{xline}\\\addlinespace[3pt]
+\textbf{3.} Frame loop\newline{\footnotesize \cref{sec:style}} & Update object data only. Turn the acceleration arrow red when a cap is active. For MPC, draw \texttt{Xpred} as dots. & \texttt{set}, \texttt{drawnow}, \texttt{quiver}\\\addlinespace[3pt]
+\textbf{4.} Video\newline{\footnotesize \cref{sec:style}} & Write frames when a filename is given. & \texttt{VideoWriter}, \texttt{getframe}, \texttt{writeVideo}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}experiment\allowbreak{}.m}}\label{file:test-experiment}
+Experiment tests.
+
+\begin{lstlisting}
+tests = test_experiment()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: E-01 to E-05.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+E-01 & Read results/lab\_results.csv and count rows per controller, test and variant.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\subsection{M6 files: tag demonstration}\label{sec:filesM6}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}policies/\allowbreak{}role\_\allowbreak{}policies\allowbreak{}.m}}\label{file:role-policies}
+Decide where each agent should go.
+
+\begin{lstlisting}
+[xrC, xrR, aim] = role_policies(xC, xR, cfg)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{xC, xR} & $2n\times 1$ & states of chaser and runner, same snapshot\\
+In & \texttt{cfg} & struct & uses \texttt{cfg\allowbreak{}.tag} and \texttt{cfg\allowbreak{}.world\allowbreak{}.L}\\
+Out & \texttt{xrC, xrR} & $2n\times 1$ & reference states\\
+Out & \texttt{aim} & $n\times 1$ & the chaser's aim point, for plotting\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Chaser reference\newline{\footnotesize \cref{eq:chaser-ref}} & Runner position plus \texttt{tau} times runner velocity, clipped to the arena. Reference velocity is \texttt{sigma} times runner velocity. & \texttt{min}, \texttt{max}\\\addlinespace[3pt]
+\textbf{2.} Direction away from the chaser\newline{\footnotesize \cref{eq:runner-ref}} & Unit vector from chaser to runner. If they coincide, use a zero vector so the result stays finite. & \texttt{norm}\\\addlinespace[3pt]
+\textbf{3.} Runner reference\newline{\footnotesize \cref{eq:runner-ref}} & Waypoint \texttt{dw} away along that direction, clipped to the interior box. Reference velocity is zero. & \texttt{min}, \texttt{max}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} T-06, T-07, T-08.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}sim/\allowbreak{}check\_\allowbreak{}events\allowbreak{}.m}}\label{file:check-events}
+Decide whether the match has ended.
+
+\begin{lstlisting}
+[status, sep] = check_events(xC, xR, k, cfg)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{xC, xR} & $2n\times 1$ & updated states of both agents\\
+In & \texttt{k} & scalar & number of commands applied so far, 0 before the first\\
+In & \texttt{cfg} & struct & uses \texttt{rtag}, \texttt{Tmax}, \texttt{h}\\
+Out & \texttt{status} & char & \texttt{tag}, \texttt{timeout} or \texttt{running}\\
+Out & \texttt{sep} & scalar & separation\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Separation\newline{\footnotesize \cref{sec:events}} & Distance between the two positions. & \texttt{norm}\\\addlinespace[3pt]
+\textbf{2.} Tag first\newline{\footnotesize \cref{sec:events}} & Separation at or below \texttt{rtag} is a tag, even on the last tick. & --\\\addlinespace[3pt]
+\textbf{3.} Then timeout\newline{\footnotesize \cref{sec:events}} & Timeout when k reaches \texttt{round(Tmax/\allowbreak{}h)}. & \texttt{round}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} T-01, T-02, T-03.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{src/\allowbreak{}sim/\allowbreak{}run\_\allowbreak{}match\allowbreak{}.m}}\label{file:run-match}
+Play one match between two controllers.
+
+\begin{lstlisting}
+log = run_match(cfg, ctrlC, ctrlR, start)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{cfg} & struct & configuration, n = 2 or 3\\
+In & \texttt{ctrlC, ctrlR} & struct & chaser and runner controllers\\
+In & \texttt{start} & struct & \texttt{xC}, \texttt{xR} (2n x 1) and \texttt{id}\\
+Out & \texttt{log} & struct & fields listed in \cref{tab:matchlog}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Prepare\newline{\footnotesize \cref{sec:arch}} & Separate memory for each agent. Preallocate for \texttt{round(Tmax/\allowbreak{}h)} ticks. & --\\\addlinespace[3pt]
+\textbf{2.} Check the start\newline{\footnotesize \cref{sec:events}} & Call \texttt{check\_\allowbreak{}events} with k = 0 before any command. & \texttt{while}\\\addlinespace[3pt]
+\textbf{3.} References\newline{\footnotesize \cref{sec:policies}} & Call \texttt{role\_\allowbreak{}policies} once with the current snapshot. For an MPC chaser with \texttt{sigma} = 1, build the previewed columns. & --\\\addlinespace[3pt]
+\textbf{4.} Both commands, then both moves\newline{\footnotesize \cref{sec:tag}} & Compute both requests from the same snapshot before calling \texttt{world\_\allowbreak{}step} for either agent. & --\\\addlinespace[3pt]
+\textbf{5.} Events and log\newline{\footnotesize \cref{sec:events}} & Call \texttt{check\_\allowbreak{}events} with the updated states and store the tick. & --\\\addlinespace[3pt]
+\textbf{6.} Trim\newline{\footnotesize \cref{tab:matchlog}} & Cut unused columns. Store \texttt{status}, \texttt{K} and the end time. & --\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{controller\_\allowbreak{}init}, \texttt{role\_\allowbreak{}policies}, \texttt{controller\_\allowbreak{}step}, \texttt{world\_\allowbreak{}step}, \texttt{check\_\allowbreak{}events}. \textbf{Checked by:} T-03, T-04, T-05.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{scenarios/\allowbreak{}make\_\allowbreak{}tag\_\allowbreak{}starts\allowbreak{}.m}}\label{file:make-tag-starts}
+Create and save a set of starting states.
+
+\begin{lstlisting}
+starts = make_tag_starts(n, count, seed, filename)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{n} & scalar & number of axes\\
+In & \texttt{count} & scalar & 20 for development, 50 for evaluation\\
+In & \texttt{seed} & scalar & a different value for each set\\
+In & \texttt{filename} & char & MAT-file in \texttt{scenarios/\allowbreak{}}\\
+Out & \texttt{starts} & $1\times count\text{ struct}$ & \texttt{id}, \texttt{xC}, \texttt{xR}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Seed\newline{\footnotesize \cref{sec:reproducibility}} & Set the generator before drawing. & \texttt{rng}\\\addlinespace[3pt]
+\textbf{2.} Draw and reject\newline{\footnotesize \cref{tab:tagparams}} & Positions uniform in [-4, 4] on each axis, at rest. Draw again when the separation is 3 LU or less. & \texttt{rand}, \texttt{norm}, \texttt{while}\\\addlinespace[3pt]
+\textbf{3.} Save\newline{\footnotesize \cref{sec:experiment}} & Save the states themselves, not only the seed. & \texttt{save}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} E-02.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{analysis/\allowbreak{}tag\_\allowbreak{}metrics\allowbreak{}.m}}\label{file:tag-metrics}
+Summarize many matches for one chaser.
+
+\begin{lstlisting}
+m = tag_metrics(logs)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{logs} & cell array & one log per start\\
+Out & \texttt{m} & struct & \texttt{tags}, \texttt{count}, \texttt{t\_\allowbreak{}median}, \texttt{sep\_\allowbreak{}min}, \texttt{effort}, \texttt{fallbacks}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Tags\newline{\footnotesize \cref{tab:tagmetrics}} & Number of tags and number of starts. Keep both. & \texttt{strcmp}, \texttt{nnz}\\\addlinespace[3pt]
+\textbf{2.} Time to tag\newline{\footnotesize \cref{tab:tagmetrics}} & Median over tagged matches only; NaN if there are none. & \texttt{median}\\\addlinespace[3pt]
+\textbf{3.} Separation, effort, fallbacks\newline{\footnotesize \cref{tab:tagmetrics}} & Smallest separation of each match; per-tick mean effort of the chaser; total fallback ticks. & \texttt{min}, \texttt{mean}, \texttt{sum}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Checked by:} E-03.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{analysis/\allowbreak{}replay\_\allowbreak{}match\allowbreak{}.m}}\label{file:replay-match}
+Replay a match from above (n = 2) or in 3D (n = 3).
+
+\begin{lstlisting}
+replay_match(log, filename)
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+ & Name & Size or type & Meaning\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+In & \texttt{log} & struct & from \texttt{run\_\allowbreak{}match}\\
+In & \texttt{filename} & char & video file, or empty to show only\\
+\end{longtable}\addtocounter{table}{-1}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Arena\newline{\footnotesize \cref{fig:lead}, \cref{tab:style}} & Fixed limits and equal axes. For n = 3 choose one camera view and keep it. & axis equal, \texttt{view}, \texttt{plot3}\\\addlinespace[3pt]
+\textbf{2.} Agents\newline{\footnotesize \cref{tab:style}} & Chaser square, runner circle, trails, and the aim point as a dashed outline. & \texttt{animatedline}, \texttt{plot}\\\addlinespace[3pt]
+\textbf{3.} Frame loop\newline{\footnotesize \cref{sec:style}} & Update object data only. Show time and separation in the title. & \texttt{addpoints}, \texttt{set}, \texttt{drawnow}\\\addlinespace[3pt]
+\textbf{4.} Video\newline{\footnotesize \cref{sec:style}} & Write frames when a filename is given. & \texttt{VideoWriter}, \texttt{getframe}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{scripts/\allowbreak{}run\_\allowbreak{}tag\_\allowbreak{}demo\allowbreak{}.m}}\label{file:run-tag-demo}
+Play and replay one match.
+
+This is a script, with no inputs or outputs.
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Choose\newline{\footnotesize \cref{sec:tag}} & Number of axes, chaser name, \texttt{tau}, and start number. & --\\\addlinespace[3pt]
+\textbf{2.} Build\newline{\footnotesize \cref{sec:arch}} & Configuration, chaser controller, and the PD runner. & --\\\addlinespace[3pt]
+\textbf{3.} Play and replay\newline{\footnotesize \cref{sec:tag}} & Run the match, print the status and time, and replay it. & \texttt{fprintf}\\\addlinespace[3pt]
+\textbf{4.} Check against the log\newline{\footnotesize \cref{sec:style}} & Plot separation against time with a line at \texttt{rtag}. & \texttt{yline}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{default\_\allowbreak{}config}, \texttt{controller\_\allowbreak{}settings}, \texttt{controller\_\allowbreak{}design}, \texttt{run\_\allowbreak{}match}, \texttt{replay\_\allowbreak{}match}.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{scripts/\allowbreak{}run\_\allowbreak{}tag\_\allowbreak{}comparison\allowbreak{}.m}}\label{file:run-tag-comparison}
+Every chaser on the same starts, plus the effect of leading.
+
+This is a script, with no inputs or outputs.
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Section in the file & What to write & Useful MATLAB\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{1.} Prediction\newline{\footnotesize \cref{sec:tag}} & Before running, write which chasers you expect to tag reliably, as a comment here. & --\\\addlinespace[3pt]
+\textbf{2.} Starts\newline{\footnotesize \cref{sec:experiment}} & Load the saved evaluation starts. Do not draw new ones. & \texttt{load}\\\addlinespace[3pt]
+\textbf{3.} Chasers\newline{\footnotesize \cref{sec:experiment}} & Run \texttt{pd}, \texttt{pid}, \texttt{lqr\_\allowbreak{}ref}, \texttt{lqr\_\allowbreak{}matched} and \texttt{mpc\_\allowbreak{}matched} on every start, for n = 2 and then n = 3. & --\\\addlinespace[3pt]
+\textbf{4.} Leading\newline{\footnotesize \cref{sec:lead}} & PD chaser with \texttt{tau} = 0, 0.6 and 1.2. & --\\\addlinespace[3pt]
+\textbf{5.} Table\newline{\footnotesize \cref{tab:tagmetrics}} & One row per chaser and setting. Write \texttt{results/\allowbreak{}tag\_\allowbreak{}results\allowbreak{}.csv}. & \texttt{table}, \texttt{writetable}\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup
+
+{\raggedright\noindent \textbf{Calls:} \texttt{run\_\allowbreak{}match}, \texttt{tag\_\allowbreak{}metrics}. \textbf{Checked by:} E-02.\par}
+
+\Needspace{9\baselineskip}
+\subsubsection{\texttt{tests/\allowbreak{}test\_\allowbreak{}tag\allowbreak{}.m}}\label{file:test-tag}
+Tag tests.
+
+\begin{lstlisting}
+tests = test_tag()
+\end{lstlisting}
+
+\begingroup\small\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\noindent One test function per row of the matching table in this guide: T-01 to T-08.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.82\linewidth}@{}}
+\toprule
+Test & How to set it up\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+T-03 & Call check\_events with k = 299 while apart and with k = 300 while within the radius.\\
+T-05 & From one snapshot, call the two controllers in both orders and compare the requests with isequal.\\
+\end{longtable}\addtocounter{table}{-1}
+
+\endgroup

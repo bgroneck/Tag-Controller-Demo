@@ -22,8 +22,9 @@ The reader writes all of the software. The guide supplies what a design review
 would expect to see before code is written: the plant model and its
 assumptions, the derivation of each control law, a build procedure,
 verification targets with numerical values, and questions that test
-understanding. Interface signatures appear in \cref{app:interfaces}; no
-function bodies are given.
+understanding. \Cref{sec:build} specifies every MATLAB file, function, and
+structure to create. The repository holds a commented skeleton of each file; the
+code inside is left to the reader.
 
 \subsection{Why the lab comes first}
 Revision~3 compared the controllers mainly by how often each one won a game of
@@ -64,7 +65,8 @@ same structure:
   \item \textbf{Pitfalls}: errors that are easy to make and hard to diagnose.
   \item \textbf{Exercises}: questions to answer in writing before moving on.
 \end{enumerate}
-\Cref{app:reference} contains reference results for the lab and the tag demo.
+While coding, keep \cref{sec:build} open beside the MATLAB file: their section
+numbers and titles match. \Cref{app:reference} contains reference results for the lab and the tag demo.
 Make and record your own predictions before opening it.
 
 \subsection{Deliverables}

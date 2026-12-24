@@ -5,6 +5,8 @@ Design the log before the first figure. The same saved data should drive the
 replay, the diagnostic figures, and the results table; nothing should be
 recomputed by re-running a match.
 
+\Cref{tab:logfields,tab:matchlog} give the exact field names.
+
 \begin{table}[htbp]\centering\small
 \caption{Minimum log contract for one run.}\label{tab:log}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.2\linewidth}X@{}}
@@ -57,7 +59,7 @@ Create graphics objects once and update their data each frame;
 \texttt{getframe} exports. Confirm that the tag in the replay occurs at the same
 logged time as the threshold crossing in the separation plot.
 
-\subsection{Reproducibility}
+\subsection{Reproducibility}\label{sec:reproducibility}
 Set the generator explicitly with \texttt{rng}, save the initial states, and
 record the commit identifier in the metadata. Export static figures with
 \texttt{exportgraphics}, tables with \texttt{writetable}, and full logs with

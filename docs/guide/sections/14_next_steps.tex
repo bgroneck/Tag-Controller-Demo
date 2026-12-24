@@ -13,13 +13,17 @@ was learned, and only then build the tag demo.
     (\cref{sec:software}). Neither toolbox is needed before M3.
   \item Compute W-01 to W-13 by hand. This takes the place of reading
     \cref{sec:world} a second time.
-  \item Write the configuration with separate \texttt{plant} and \texttt{model}
-    parts, then the single-agent world step.
-  \item Write the W tests, then the lab runner with the zero-command controller.
+  \item Open the project folder in MATLAB, run \texttt{setup\_project}, then
+    \texttt{runtests('tests')}. Every test should be reported as incomplete.
+  \item \raggedright Fill in \texttt{default\_config.m} and \texttt{validate\_config.m}, then
+    \texttt{plant\_matrices.m} and \texttt{world\_step.m} (\cref{sec:filesM1}).
+  \item Fill in \texttt{test\_world.m} and make W-01 to W-12 pass. Then continue
+    with the remaining M1 files in the order of \cref{sec:buildorder}.
 \end{enumerate}
 
 \subsection{Sequence and stopping points}
-\begin{table}[htbp]\centering\small
+Each milestone is a sensible place to stop. The table below says what is finished at each one.
+\begin{table}[H]\centering\small
 \caption{What each milestone establishes, and what is complete if work stops there.}
 \begin{tabularx}{\linewidth}{@{}lX>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
 \toprule

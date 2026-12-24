@@ -1,4 +1,4 @@
-% Control Lab and Tag Demo: Controller Design Project Guide (Revision 4)
+% Control Lab and Tag Demo: Controller Design Project Guide (Revision 5)
 % Build with:  latexmk -pdf main.tex   (or pdflatex main.tex twice)
 \documentclass[11pt,letterpaper]{article}
 
@@ -16,6 +16,7 @@
 \numberwithin{equation}{section}
 
 % ---------- Tables, lists, figures ----------
+\usepackage{float}
 \usepackage{booktabs,tabularx,array,longtable,multirow}
 \usepackage{enumitem}
 \setlist{itemsep=2pt,topsep=4pt}
@@ -52,12 +53,14 @@
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.4pt}
 \fancyhead[L]{\small PID, LQR, and MPC: Controller Design Project Guide}
-\fancyhead[R]{\small Rev.~4}
+\fancyhead[R]{\small Rev.~5}
 \fancyfoot[C]{\small\thepage}
 
 % ---------- Cross-references ----------
 \usepackage[hidelinks]{hyperref}
 \usepackage[nameinlink,capitalise]{cleveref}
+
+\crefname{appendix}{Appendix}{Appendices}
 
 % ---------- Notation macros ----------
 \newcommand{\R}{\mathbb{R}}
@@ -104,7 +107,7 @@
 
 \noindent\begin{tabularx}{\linewidth}{@{}lX@{}}
 Document type & Self-directed project guide (theory, procedures, verification targets, exercises)\\
-Revision & 4\\
+Revision & 5\\
 Date & December 2026\\
 Prepared for & Brad Groneck\\
 Software & MATLAB R2024b. Control System and Optimization Toolboxes are helpful; alternatives are given\\
@@ -116,8 +119,8 @@ implementing, verifying, and comparing PD, PID, discrete-time LQR, and linear MP
 on one simple vehicle. The main work is a one-axis control lab in which every
 controller runs the same tests. A game of tag in two and three dimensions is the
 final demonstration. The guide provides the model, derivations, procedures,
-interface contracts, and numerical check values. It deliberately does not provide
-the implementation; all MATLAB code is to be written by the reader.
+numerical check values, and an exact specification of every MATLAB file. It
+deliberately does not provide the implementation; all MATLAB code is to be written by the reader.
 
 \vspace{12pt}
 \noindent\begin{tabularx}{\linewidth}{@{}llX@{}}
@@ -137,6 +140,10 @@ Rev. & Date & Description\\
   significance testing. Corrected: PID limit detection failed under
   a disturbance; the note that the suggested PD tuning gives a mix of tags and
   timeouts did not reproduce (it tagged on every start tested).\\
+5 & Dec 2026 & Added an exact MATLAB build specification: folder layout, build order,
+  data structures, and a section-by-section entry for every file, matched to
+  commented skeleton files. Replaces the former interface appendix. L-5 and L-6 now
+  state a 40~TU run time.\\
 \bottomrule
 \end{tabularx}
 \end{titlepage}
@@ -160,8 +167,9 @@ Rev. & Date & Description\\
 \input{sections/10_tag}
 \input{sections/11_verification}
 \input{sections/12_reporting}
-\input{sections/13_next_steps}
-\input{sections/14_future_work}
+\input{sections/13_build_spec}
+\input{sections/14_next_steps}
+\input{sections/15_future_work}
 
 \appendix
 \clearpage

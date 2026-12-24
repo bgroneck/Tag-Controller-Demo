@@ -79,6 +79,8 @@ test where it is needed. With the nominal plant the prediction must agree with
 the world's flags.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{step\_pid.m}, sections 3 and 4 (\cref{file:step-pid}); \texttt{predict\_limits.m} (\cref{file:predict-limits}); \texttt{test\_pid.m} (\cref{file:test-pid}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Extend the PD step to \eqref{eq:pid}--\eqref{eq:aw}. Memory holds
     $\vb z$. Log the P, I, and D contributions separately.

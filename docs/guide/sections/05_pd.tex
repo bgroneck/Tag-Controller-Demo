@@ -74,6 +74,8 @@ $a_{\max}/K_P$. With $K_P=2.25$ this is $0.36$~LU, which is why L-1 uses a
 $0.2$~LU step and why L-2, at 4~LU, is a different experiment.
 
 \subsection{Design procedure}
+{\raggedright\paragraph{Files to write.} \texttt{design\_pid.m} (\cref{file:design-pid}); \texttt{step\_pid.m}, sections 1 and 2 (\cref{file:step-pid}); \texttt{run\_controller\_lab.m} (\cref{file:run-controller-lab}); \texttt{test\_pd.m} (\cref{file:test-pd}).\par}
+
 \begin{enumerate}[label=\arabic*.]
   \item Implement \eqref{eq:pd} as a controller step with the common interface.
     It has no memory.
