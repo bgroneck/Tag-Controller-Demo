@@ -52,11 +52,11 @@ its tests pass.
 | M2 | PD, then PID with anti-windup, through the lab tests | PD-01 to PD-09, PID-01 to PID-11; lab rows for PD and PID |
 | M3 | Discrete LQR; reference and matched-effort designs | LQR-01 to LQR-10; lab rows for LQR |
 | M4 | MPC: prediction, unconstrained QP, constraints, preview | MPC-01 to MPC-11 |
-| M5 | Margins, complete lab comparison, short write-up | Guide Table 12 filled and explained; E-01 to E-05 |
-| M6 | Tag demo in 2D and 3D, target leading, replay, report | T-01 to T-08; report regenerates from a clean run |
+| M5 | Margins, complete lab comparison, short write-up | Guide Table 12 filled and explained; E-01, E-03 to E-05 |
+| M6 | Tag demo in 2D and 3D, target leading, replay, report | T-01 to T-08, E-02; report regenerates from a clean run |
 
-Issues #2 to #7 track these milestones but were written for Rev 3 of the guide.
-Where they differ from this table, follow this table.
+Issues #2 to #7 track these milestones, one each, with a checklist for every
+gate.
 
 ## Requirements
 
