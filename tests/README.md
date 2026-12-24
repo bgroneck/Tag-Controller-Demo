@@ -1,5 +1,5 @@
 # Tests
 
-Function-based MATLAB tests (`functiontests`, `runtests`). One file per component is a reasonable split.
+Function-based MATLAB tests (`functiontests`, `runtests`), one file per component.
 
-See: Guide Sec. 9 and the test tables in Secs. 3-8.
+See: Guide Sec. 11 and the test tables in Secs. 2-10.

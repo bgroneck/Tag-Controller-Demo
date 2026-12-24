@@ -1,5 +1,5 @@
 # Configuration
 
-Baseline configuration struct and its validation function.
+Default configuration struct and its validation function.
 
-See: Guide Sec. 2.3 (baseline table), Sec. 3.4, App. C (`default_config`, `validate_config`).
+See: Guide Sec. 2.3 (baseline table), Sec. 3.2, Table 19. File entries in Sec. 13.6. Test I-02.

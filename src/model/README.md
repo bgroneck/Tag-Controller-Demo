@@ -1,5 +1,5 @@
-# Plant model and world rules
+# Plant model and world step
 
-Shared plant matrices, single-agent update, two-agent world step, event checks.
+Plant matrices and the single-vehicle update that applies the acceleration, speed, and wall limits.
 
-See: Guide Sec. 3. Tests W-01 to W-13.
+See: Guide Sec. 2. File entries in Sec. 13.6. Tests W-01 to W-13.

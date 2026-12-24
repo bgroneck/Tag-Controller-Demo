@@ -1,5 +1,5 @@
 # Controllers
 
-PD, PID, LQR, MPC behind one common `controller_step` interface, plus `controller_init` and MPC prediction matrices.
+PD, PID, LQR, and MPC behind one `controller_step` interface, plus settings, design, and initialization functions.
 
-See: Guide Secs. 5-8 and App. C. Tests PD-, PID-, LQR-, MPC-.
+See: Guide Secs. 3, 5-8. File entries in Secs. 13.6-13.9. Tests PD-, PID-, LQR-, MPC-.

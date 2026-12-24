@@ -1,5 +1,5 @@
-# Scenario suites
+# Scenarios
 
-Saved initial states for the development and evaluation suites (commit these; they define the experiment).
+Saved starting states for the tag demo (commit these; they define the comparison).
 
-See: Guide Sec. 10.2.
+See: Guide Sec. 10.6. File entry in Sec. 13.11.
